@@ -39,6 +39,8 @@ export default function Home() {
   const [communityTab, setCommunityTab] = useState<"popular" | "upcoming">("popular")
   const [heroArt, setHeroArt] = useState<{ id: number; url: string | null } | null>(null)
   const [logOpen, setLogOpen] = useState(false)
+  // Set when the hero image turns out to be portrait (a cover, not artwork).
+  const [portraitSrc, setPortraitSrc] = useState<string | null>(null)
 
   useTitle(user ? "Home" : "Checkpoint — Track Your Games")
 
@@ -117,28 +119,28 @@ export default function Home() {
           {/* Showcase bento */}
           <div className="grid grid-cols-6 gap-3">
             <div
-              className="col-span-6 sm:col-span-4 sm:row-span-2 relative rounded-[20px] overflow-hidden min-h-[300px] border border-[var(--cp-hairline)]"
+              className="col-span-3 row-span-2 relative rounded-[20px] overflow-hidden aspect-[3/4] border border-[var(--cp-hairline)]"
               style={{ background: showcase ? fallbackGradient(showcase.id) : fallbackGradient(1) }}
             >
               {showcaseCover && (
                 <img src={showcaseCover} alt="" className="absolute inset-0 w-full h-full object-cover" />
               )}
-              <div className="glass-caption absolute left-3 right-3 bottom-3 px-3.5 py-3 flex flex-col gap-1 rounded-[12px]">
+              <div className="glass-caption absolute left-2.5 right-2.5 bottom-2.5 px-3 py-2.5 md:px-3.5 md:py-3 flex flex-col gap-1 rounded-[12px]">
                 <span className="flex items-center gap-1.5 text-[10.5px] tracking-[.04em] uppercase font-semibold text-[var(--cp-text-dim)]">
                   <span className="status-dot" style={{ background: STATUS_COLORS.Playing }} />
                   Playing
                 </span>
-                <span className="font-display text-[20px] truncate">{showcase?.name ?? "Your next favorite"}</span>
+                <span className="font-display text-[17px] md:text-[20px] leading-tight line-clamp-2">{showcase?.name ?? "Your next favorite"}</span>
                 <span className="font-mono font-medium text-[12px] text-[var(--cp-star)]">★★★★½ · 9/10</span>
               </div>
             </div>
-            <div className="col-span-3 sm:col-span-2 tile rounded-[16px] p-3.5 flex flex-col justify-between gap-2 bg-[rgba(30,20,48,.55)]">
+            <div className="col-span-3 tile rounded-[16px] p-3.5 md:p-4 flex flex-col justify-between gap-2 bg-[rgba(30,20,48,.55)]">
               <span className="text-[11px] text-[var(--cp-text-dim)]">Rate</span>
-              <span className="font-display text-[34px] leading-none">
+              <span className="font-display text-[40px] md:text-[56px] leading-none">
                 9<span className="text-[16px] text-[var(--cp-text-dimmer)]">/10</span>
               </span>
             </div>
-            <div className="col-span-3 sm:col-span-2 tile-accent rounded-[16px] p-3.5 flex flex-col justify-between gap-2">
+            <div className="col-span-3 tile-accent rounded-[16px] p-3.5 md:p-4 flex flex-col justify-between gap-2">
               <span className="text-[11px]">Diary</span>
               <span className="text-[12px] leading-[1.4]">
                 <span className="font-mono text-[var(--cp-text-dim)]">{shortDate(new Date().toISOString())}</span>
@@ -229,6 +231,7 @@ export default function Home() {
   const communityGames = communityTab === "popular" ? popularGames : upcomingGames
   const heroArtReady = !!hero && heroArt?.id === hero.game_id
   const heroImage = heroArtReady ? (heroArt?.url ?? coverSrc(hero.game_cover_url, "t_1080p")) : null
+  const heroPortrait = !!heroImage && heroImage === portraitSrc
 
   const counts = {
     playing: stats?.by_status["Playing"] ?? playingGames.length,
@@ -278,13 +281,55 @@ export default function Home() {
                 <img
                   src={heroImage}
                   alt=""
-                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                  onLoad={(e) => {
+                    const img = e.currentTarget
+                    if (img.naturalHeight > img.naturalWidth) setPortraitSrc(heroImage)
+                  }}
+                  className={`absolute inset-0 w-full h-full object-cover transition duration-500 ${
+                    heroPortrait ? "blur-2xl scale-125 opacity-50" : "group-hover:scale-[1.02]"
+                  }`}
                 />
               ) : (
                 heroArtReady && <div className="absolute inset-0 flex items-center justify-center p-10 text-center font-display italic font-normal text-[40px] md:text-[64px] text-[rgba(236,230,245,.14)]">
                   {hero.game_name}
                 </div>
               )}
+              {heroPortrait ? (
+                // Portrait cover: show it whole next to the caption, over its own blurred fill.
+                <div className="absolute inset-0 p-2.5 md:p-4 flex flex-col md:flex-row-reverse items-center md:items-stretch gap-2.5 md:gap-4">
+                  <img
+                    src={heroImage!}
+                    alt={hero.game_name}
+                    className="h-[104px] md:h-full aspect-[3/4] shrink-0 object-cover rounded-[10px] md:rounded-[14px] border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,.6)] transition-transform duration-500 group-hover:scale-[1.02]"
+                  />
+                  <div className="flex-1 min-w-0 w-full flex items-end">
+                    <div className="glass-caption w-full p-3.5 md:px-5 md:py-[18px] flex items-end justify-between md:flex-col md:items-start gap-2.5 md:gap-4">
+                <div className="flex flex-col gap-1 md:gap-1.5 min-w-0">
+                  <span className="flex items-center gap-1.5 text-[10.5px] md:text-[11px] tracking-[.04em] uppercase font-semibold text-[var(--cp-text-dim)]">
+                    <span className="status-dot" style={{ background: STATUS_COLORS.Playing }} />
+                    Continue playing
+                  </span>
+                  <span className="font-display text-[22px] md:text-[30px] leading-[1.05] truncate md:whitespace-normal md:line-clamp-3">{hero.game_name}</span>
+                  {ratingLine(hero.rating) && (
+                    <span className="font-mono font-medium text-[12px] text-[var(--cp-star)]">
+                      {ratingLine(hero.rating)}
+                    </span>
+                  )}
+                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setLogOpen(true)
+                  }}
+                  className="btn-primary px-3.5 py-3 md:px-4 md:py-2.5 text-[13px]"
+                >
+                  <span className="md:hidden">Log</span>
+                  <span className="hidden md:inline">Log session</span>
+                </button>
+              </div>
+                  </div>
+                </div>
+              ) : (
               <div className="glass-caption absolute left-2.5 right-2.5 bottom-2.5 md:left-4 md:right-4 md:bottom-4 p-3.5 md:px-5 md:py-[18px] flex items-end justify-between gap-2.5 md:gap-4">
                 <div className="flex flex-col gap-1 md:gap-1.5 min-w-0">
                   <span className="flex items-center gap-1.5 text-[10.5px] md:text-[11px] tracking-[.04em] uppercase font-semibold text-[var(--cp-text-dim)]">
@@ -309,6 +354,7 @@ export default function Home() {
                   <span className="hidden md:inline">Log session</span>
                 </button>
               </div>
+              )}
             </div>
           ) : (
             <div className="lg:col-span-7 lg:row-span-2 tile-accent min-h-[240px] md:min-h-[360px] p-6 md:p-8 flex flex-col justify-end gap-3">
