@@ -23,3 +23,4 @@ node_modules/
 *.sqlite3
 
 checkpoint-claude-code-summary.md
+.claude/settings.local.json
