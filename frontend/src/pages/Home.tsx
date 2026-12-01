@@ -4,13 +4,9 @@ import useTitle from "../hooks/useTitle"
 import { useEffect, useState } from "react"
 import api from "../api"
 import type { DiaryEntry, Game } from "../types"
-
-const STATUS_COLORS: Record<string, string> = {
-  Completed: "#22c55e",
-  Playing: "#3b82f6",
-  "Want to Play": "#eab308",
-  Dropped: "#ef4444",
-}
+import Cover from "../components/Cover"
+import DiaryEntryModal from "../components/DiaryEntryModal"
+import { coverSrc, fallbackGradient, shortDate, starString, STATUS_COLORS, statusColor } from "../utils"
 
 interface LibraryEntryWithGame {
   game_id: number
@@ -27,10 +23,8 @@ interface StatsData {
   completion_ratio: number
 }
 
-function getDateLabel(): string {
-  const now = new Date()
-  const month = now.toLocaleDateString("en-US", { month: "short" })
-  return `${month} ${now.getDate()}`
+function ratingLine(rating: number | null) {
+  return rating ? `${starString(rating)} · ${rating}/10` : null
 }
 
 export default function Home() {
@@ -43,6 +37,8 @@ export default function Home() {
   const [popularGames, setPopularGames] = useState<Game[]>([])
   const [upcomingGames, setUpcomingGames] = useState<Game[]>([])
   const [communityTab, setCommunityTab] = useState<"popular" | "upcoming">("popular")
+  const [heroArt, setHeroArt] = useState<{ id: number; url: string | null } | null>(null)
+  const [logOpen, setLogOpen] = useState(false)
 
   useTitle(user ? "Home" : "Checkpoint — Track Your Games")
 
@@ -51,7 +47,30 @@ export default function Home() {
     api.get("/library").then((res) => setRecentGames(res.data)).catch(() => {})
     api.get("/diary").then((res) => setRecentDiary(res.data.slice(0, 6))).catch(() => {})
     api.get("/library/stats").then((res) => setStats(res.data)).catch(() => {})
+    api.get("/games/upcoming").then((res) => setUpcomingGames(res.data)).catch(() => {})
   }, [user])
+
+  // Popular feeds both the dashboard and the landing page.
+  useEffect(() => {
+    api.get("/games/popular").then((res) => setPopularGames(res.data)).catch(() => {})
+  }, [])
+
+  const playingGames = recentGames.filter((g) => g.status === "Playing")
+  const hero = playingGames[0]
+  const heroId = hero?.game_id
+
+  // Wide artwork for the "Continue playing" tile; falls back to the cover.
+  useEffect(() => {
+    if (!heroId) return
+    api
+      .get(`/games/${heroId}`)
+      .then((res) => {
+        const g: Game = res.data
+        const source = g.artworks?.[0] || g.screenshots?.[0]
+        setHeroArt({ id: heroId, url: source?.url ? coverSrc(source.url, "t_1080p") : null })
+      })
+      .catch(() => setHeroArt({ id: heroId, url: null }))
+  }, [heroId])
 
   const handleDemo = async () => {
     setDemoLoading(true)
@@ -62,127 +81,126 @@ export default function Home() {
     }
   }
 
-  const getCoverUrl = (url: string | null) => {
-    if (!url) return null
-    return url.startsWith("http") ? url : `https:${url}`
-  }
-
-  const getGameCoverUrl = (game: Game) => {
-    if (!game.cover?.url) return null
-    return `https:${game.cover.url.replace("t_thumb", "t_cover_big")}`
-  }
-
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    })
-  }
-
-  useEffect(() => {
-    if (!user) return
-    api.get("/games/popular").then((res) => setPopularGames(res.data)).catch(() => {})
-    api.get("/games/upcoming").then((res) => setUpcomingGames(res.data)).catch(() => {})
-  }, [user])
-
-  // Also fetch popular for landing
-  useEffect(() => {
-    if (user) return
-    api.get("/games/popular").then((res) => setPopularGames(res.data)).catch(() => {})
-  }, [user])
-
   if (loading) return null
 
-  // ====== LOGGED OUT — EDITORIAL LANDING ======
+  // ====== LOGGED OUT — LANDING ======
   if (!user) {
+    const showcase = popularGames[0]
+    const showcaseCover = coverSrc(showcase?.cover?.url, "t_1080p")
     return (
-      <div className="min-h-screen bg-[var(--cp-bg)]">
-        {/* Hero */}
-        <div className="max-w-[1120px] mx-auto px-6 lg:px-10 pt-24 pb-14 flex flex-col items-center text-center">
-          <h1
-            className="font-display text-[40px] md:text-[52px] text-[var(--cp-text)] leading-[1.15]"
-            style={{ fontWeight: 400, letterSpacing: "-0.005em", maxWidth: "18ch" }}
-          >
-            Save your progress.
-          </h1>
-          <p className="text-[16px] leading-relaxed text-[var(--cp-text-dim)] max-w-[52ch] mt-5">
-            Checkpoint is a quiet place to keep track of the games you play — what you finished, what you bounced off of, and what's waiting.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3 justify-center">
-            <button
-              onClick={() => navigate("/register")}
-              className="px-5 py-2.5 rounded-md text-[14px] font-medium bg-[var(--cp-accent)] text-white hover:brightness-110 transition"
+      <div className="min-h-screen">
+        <div className="max-w-[1280px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-10 items-center px-[18px] md:px-8 pt-10 md:pt-14 pb-10">
+          <div className="flex flex-col gap-6">
+            <h1 className="display text-[64px] md:text-[96px] xl:text-[112px] leading-[.9] tracking-[-.035em]">
+              Save your
+              <br />
+              <em className="text-[var(--cp-accent)]">progress.</em>
+            </h1>
+            <p className="text-[17px] leading-[1.6] text-[var(--cp-text-dim)] max-w-[46ch]">
+              Checkpoint is a quiet place to keep track of the games you play — what you finished, what you
+              bounced off of, and what's waiting.
+            </p>
+            <div className="flex flex-wrap gap-2.5">
+              <button onClick={() => navigate("/register")} className="btn-primary px-[22px] py-[13px] text-[14px]">
+                Create an account
+              </button>
+              <button
+                onClick={handleDemo}
+                disabled={demoLoading}
+                className="btn-secondary px-[22px] py-[13px] text-[14px]"
+              >
+                {demoLoading ? "Signing in…" : "Try the demo"}
+              </button>
+            </div>
+          </div>
+
+          {/* Showcase bento */}
+          <div className="grid grid-cols-6 gap-3">
+            <div
+              className="col-span-6 sm:col-span-4 sm:row-span-2 relative rounded-[20px] overflow-hidden min-h-[300px] border border-[var(--cp-hairline)]"
+              style={{ background: showcase ? fallbackGradient(showcase.id) : fallbackGradient(1) }}
             >
-              Create an account
-            </button>
-            <button
-              onClick={handleDemo}
-              disabled={demoLoading}
-              className="px-5 py-2.5 rounded-md text-[14px] font-medium border border-[var(--cp-border)] text-[var(--cp-text)] bg-transparent hover:border-[var(--cp-accent)] transition disabled:opacity-60"
-            >
-              {demoLoading ? "Signing in…" : "Try the demo"}
-            </button>
+              {showcaseCover && (
+                <img src={showcaseCover} alt="" className="absolute inset-0 w-full h-full object-cover" />
+              )}
+              <div className="glass-caption absolute left-3 right-3 bottom-3 px-3.5 py-3 flex flex-col gap-1 rounded-[12px]">
+                <span className="flex items-center gap-1.5 text-[10.5px] tracking-[.04em] uppercase font-semibold text-[var(--cp-text-dim)]">
+                  <span className="status-dot" style={{ background: STATUS_COLORS.Playing }} />
+                  Playing
+                </span>
+                <span className="font-display text-[20px] truncate">{showcase?.name ?? "Your next favorite"}</span>
+                <span className="font-mono font-medium text-[12px] text-[var(--cp-star)]">★★★★½ · 9/10</span>
+              </div>
+            </div>
+            <div className="col-span-3 sm:col-span-2 tile rounded-[16px] p-3.5 flex flex-col justify-between gap-2 bg-[rgba(30,20,48,.55)]">
+              <span className="text-[11px] text-[var(--cp-text-dim)]">Rate</span>
+              <span className="font-display text-[34px] leading-none">
+                9<span className="text-[16px] text-[var(--cp-text-dimmer)]">/10</span>
+              </span>
+            </div>
+            <div className="col-span-3 sm:col-span-2 tile-accent rounded-[16px] p-3.5 flex flex-col justify-between gap-2">
+              <span className="text-[11px]">Diary</span>
+              <span className="text-[12px] leading-[1.4]">
+                <span className="font-mono text-[var(--cp-text-dim)]">{shortDate(new Date().toISOString())}</span>
+                <br />
+                Completed ✓
+              </span>
+            </div>
+            <div className="col-span-6 tile rounded-[16px] px-3.5 py-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-[rgba(30,20,48,.55)]">
+              <span className="text-[12px] text-[var(--cp-text-dim)] shrink-0">Four statuses</span>
+              {Object.entries(STATUS_COLORS).map(([s, c]) => (
+                <span key={s} className="flex items-center gap-[5px] text-[12px]">
+                  <span className="status-dot" style={{ background: c }} />
+                  {s}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* Popular */}
-        <div className="max-w-[1120px] mx-auto px-6 lg:px-10 pt-6 pb-20">
-          <div className="flex items-baseline justify-between mb-6 border-b border-[var(--cp-border)] pb-2.5">
-            <span className="text-[15px] text-[var(--cp-text)]">Popular right now</span>
-            <button
-              onClick={() => navigate("/browse")}
-              className="text-[13px] text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] transition"
-            >
-              Browse all →
-            </button>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-x-4 gap-y-7">
-            {popularGames.slice(0, 12).map((game) => {
-              const cover = getGameCoverUrl(game)
-              const year = game.first_release_date
-                ? new Date(game.first_release_date * 1000).getFullYear()
-                : null
-              return (
-                <div
+        <div className="max-w-[1280px] mx-auto px-3.5 md:px-8 pt-5 pb-8">
+          <div className="tile p-5 flex flex-col gap-4">
+            <div className="flex items-baseline justify-between">
+              <span className="font-display font-normal text-[28px]">Popular right now</span>
+              <button
+                onClick={() => navigate("/browse")}
+                className="text-[13px] text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] transition"
+              >
+                Browse all →
+              </button>
+            </div>
+            <div className="grid grid-cols-3 md:grid-cols-6 gap-3.5">
+              {popularGames.slice(0, 12).map((game) => (
+                <button
                   key={game.id}
                   onClick={() => navigate(`/game/${game.id}`)}
-                  className="cursor-pointer group"
+                  className="group flex flex-col gap-2 min-w-0 text-left"
                 >
-                  {cover ? (
-                    <img
-                      src={cover}
-                      alt={game.name}
-                      className="w-full aspect-[3/4] object-cover rounded-md cover-hover"
-                    />
-                  ) : (
-                    <div className="w-full aspect-[3/4] bg-[var(--cp-surf)] rounded-md flex items-center justify-center text-[var(--cp-text-dimmer)] text-sm cover-placeholder p-2 text-center">
-                      {game.name}
-                    </div>
-                  )}
-                  <p className="mt-2.5 text-[14px] text-[var(--cp-text)] truncate">
+                  <Cover
+                    url={game.cover?.url}
+                    size="t_cover_big"
+                    name={game.name}
+                    seed={game.id}
+                    hover
+                    className="w-full rounded-[12px]"
+                    labelClassName="text-[13px]"
+                  />
+                  <span className="text-[14px] truncate group-hover:text-[var(--cp-accent)] transition">
                     {game.name}
-                  </p>
-                  {year && (
-                    <p className="text-[12px] text-[var(--cp-text-dimmer)] mt-0.5">
-                      {year}
-                    </p>
-                  )}
-                </div>
-              )
-            })}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
 
-        {/* Footer */}
-        <div className="max-w-[1120px] mx-auto px-6 lg:px-10 py-10">
-          <div className="flex items-center justify-between text-[13px] text-[var(--cp-text-dimmer)] border-t border-[var(--cp-border)] pt-6">
+          <div className="flex items-center justify-between px-1 pt-7 text-[13px] text-[var(--cp-text-dimmer)]">
             <span>© Checkpoint</span>
             <div className="flex gap-5">
               <a
                 href="https://checkpoint-api-a06342829980.herokuapp.com/docs"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[var(--cp-text-dimmer)] hover:text-[var(--cp-text-dim)] transition"
+                className="hover:text-[var(--cp-text-dim)] transition"
               >
                 API
               </a>
@@ -190,7 +208,7 @@ export default function Home() {
                 href="https://github.com/tengrisaveus/checkpoint"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[var(--cp-text-dimmer)] hover:text-[var(--cp-text-dim)] transition"
+                className="hover:text-[var(--cp-text-dim)] transition"
               >
                 GitHub
               </a>
@@ -201,282 +219,314 @@ export default function Home() {
     )
   }
 
-  // ====== LOGGED IN — DASHBOARD ======
-  const playingGames = recentGames.filter((g) => g.status === "Playing")
+  // ====== LOGGED IN — BENTO DASHBOARD ======
   const queueGames = recentGames.filter((g) => g.status === "Want to Play")
+  const alsoPlaying = playingGames.slice(1, 3)
+  const morePlaying = Math.max(0, playingGames.length - 3)
   const weekAgo = new Date()
   weekAgo.setDate(weekAgo.getDate() - 7)
-  const thisWeekDiary = recentDiary.filter(
-    (e) => new Date(e.played_at) >= weekAgo,
-  )
-
+  const thisWeekDiary = recentDiary.filter((e) => new Date(e.played_at) >= weekAgo)
   const communityGames = communityTab === "popular" ? popularGames : upcomingGames
+  const heroArtReady = !!hero && heroArt?.id === hero.game_id
+  const heroImage = heroArtReady ? (heroArt?.url ?? coverSrc(hero.game_cover_url, "t_1080p")) : null
+
+  const counts = {
+    playing: stats?.by_status["Playing"] ?? playingGames.length,
+    completed: stats?.by_status["Completed"] ?? recentGames.filter((g) => g.status === "Completed").length,
+    queue: stats?.by_status["Want to Play"] ?? queueGames.length,
+  }
+
+  const pickRandom = () => {
+    const random = queueGames[Math.floor(Math.random() * queueGames.length)]
+    navigate(`/game/${random.game_id}`)
+  }
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)] p-6 md:p-8">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="flex items-baseline justify-between mb-8">
-          <div>
-            <h1 className="font-display text-2xl md:text-3xl text-[var(--cp-text)] leading-none">
-              Welcome back, <em className="italic">{user.username}</em>.
-            </h1>
-            <p className="text-[var(--cp-text-dim)] text-sm mt-2">
-              {stats ? `${stats.by_status["Playing"] || 0} playing · ${stats.by_status["Completed"] || 0} completed · ${recentDiary.length} diary entries` : "Loading stats..."}
-            </p>
+    <div className="min-h-screen">
+      <div className="max-w-[1280px] mx-auto">
+        {/* Hero row */}
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3.5 md:gap-6 px-[18px] md:px-8 pt-4 md:pt-7 pb-1.5 md:pb-3">
+          <h1 className="display text-[46px] md:text-[64px] lg:text-[76px] leading-[.95]">
+            Welcome back,
+            <br />
+            <em className="text-[var(--cp-accent)]">{user.username}.</em>
+          </h1>
+          <div className="flex gap-[22px] md:gap-7 md:pb-2">
+            {[
+              [counts.playing, "playing"],
+              [counts.completed, "completed"],
+              [counts.queue, "in queue"],
+            ].map(([n, label]) => (
+              <div key={label} className="flex flex-col gap-0.5">
+                <span className="font-display text-[26px] md:text-[40px] leading-none">{n}</span>
+                <span className="text-[11px] md:text-[12px] text-[var(--cp-text-dim)]">{label}</span>
+              </div>
+            ))}
           </div>
-          <span className="font-mono text-[12px] text-[var(--cp-text-dim)] hidden md:block">
-            {getDateLabel()}
-          </span>
         </div>
 
-        {/* Continue Playing */}
-        {playingGames.length > 0 && (
-          <div className="mb-8">
-            <p className="text-[13px] text-[var(--cp-text-dim)] font-medium mb-3">
-              Continue playing · {playingGames.length} active
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {playingGames.slice(0, 3).map((game) => (
-                <div
-                  key={game.game_id}
-                  onClick={() => navigate(`/game/${game.game_id}`)}
-                  className="flex gap-3 bg-[var(--cp-surf)] border border-[var(--cp-border)] rounded-lg p-3 cursor-pointer hover:border-[var(--cp-accent)]/30 transition"
-                >
-                  {getCoverUrl(game.game_cover_url) ? (
-                    <img
-                      src={getCoverUrl(game.game_cover_url)!}
-                      alt={game.game_name}
-                      className="w-14 aspect-[3/4] object-cover rounded-md shrink-0"
-                    />
-                  ) : (
-                    <div className="w-14 aspect-[3/4] bg-[var(--cp-surf-2)] rounded-md shrink-0 flex items-center justify-center text-[var(--cp-text-dimmer)] text-[9px] cover-placeholder text-center p-1">
-                      {game.game_name}
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[var(--cp-text)] text-sm font-medium truncate">
-                      {game.game_name}
-                    </p>
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <span className="status-dot" style={{ backgroundColor: STATUS_COLORS["Playing"] }} />
-                      <span className="text-[11px] text-[var(--cp-text-dim)] tracking-[.04em] uppercase font-semibold">
-                        Playing
-                      </span>
-                    </div>
-                    {game.rating && (
-                      <p className="font-mono text-[12px] text-[var(--cp-star)] mt-1.5">
-                        {"★".repeat(Math.floor(game.rating / 2))}{game.rating % 2 ? "½" : ""} · {game.rating}/10
-                      </p>
-                    )}
-                  </div>
+        {/* Bento grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 md:gap-3.5 px-3.5 md:px-8 pt-3.5 md:pt-5 pb-8">
+          {/* Continue playing */}
+          {hero ? (
+            <div
+              onClick={() => navigate(`/game/${hero.game_id}`)}
+              className="group lg:col-span-7 lg:row-span-2 relative rounded-[20px] overflow-hidden h-[240px] md:h-auto md:min-h-[360px] border border-[var(--cp-hairline)] cursor-pointer"
+              style={{ background: fallbackGradient(hero.game_id) }}
+            >
+              {heroImage ? (
+                <img
+                  src={heroImage}
+                  alt=""
+                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                />
+              ) : (
+                heroArtReady && <div className="absolute inset-0 flex items-center justify-center p-10 text-center font-display italic font-normal text-[40px] md:text-[64px] text-[rgba(236,230,245,.14)]">
+                  {hero.game_name}
                 </div>
+              )}
+              <div className="glass-caption absolute left-2.5 right-2.5 bottom-2.5 md:left-4 md:right-4 md:bottom-4 p-3.5 md:px-5 md:py-[18px] flex items-end justify-between gap-2.5 md:gap-4">
+                <div className="flex flex-col gap-1 md:gap-1.5 min-w-0">
+                  <span className="flex items-center gap-1.5 text-[10.5px] md:text-[11px] tracking-[.04em] uppercase font-semibold text-[var(--cp-text-dim)]">
+                    <span className="status-dot" style={{ background: STATUS_COLORS.Playing }} />
+                    Continue playing
+                  </span>
+                  <span className="font-display text-[22px] md:text-[30px] leading-[1.05] truncate">{hero.game_name}</span>
+                  {ratingLine(hero.rating) && (
+                    <span className="font-mono font-medium text-[12px] text-[var(--cp-star)]">
+                      {ratingLine(hero.rating)}
+                    </span>
+                  )}
+                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setLogOpen(true)
+                  }}
+                  className="btn-primary px-3.5 py-3 md:px-4 md:py-2.5 text-[13px]"
+                >
+                  <span className="md:hidden">Log</span>
+                  <span className="hidden md:inline">Log session</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="lg:col-span-7 lg:row-span-2 tile-accent min-h-[240px] md:min-h-[360px] p-6 md:p-8 flex flex-col justify-end gap-3">
+              <span className="text-[11px] tracking-[.04em] uppercase font-semibold text-[var(--cp-text-dim)]">
+                Continue playing
+              </span>
+              <span className="font-display text-[30px] leading-[1.05]">Nothing in progress.</span>
+              <p className="text-[14px] text-[var(--cp-text-dim)] max-w-[40ch]">
+                Mark a game as Playing and it will wait for you here.
+              </p>
+              <button onClick={() => navigate("/browse")} className="btn-primary self-start px-4 py-2.5 text-[13px] mt-1">
+                Find something to play
+              </button>
+            </div>
+          )}
+
+          {/* Also playing — list on desktop, two tiles on mobile */}
+          <div className="hidden md:flex lg:col-span-5 tile p-[18px] flex-col gap-3 backdrop-blur-[16px]">
+            <div className="flex justify-between text-[13px]">
+              <span className="text-[var(--cp-text-dim)]">Also playing</span>
+              {morePlaying > 0 && (
+                <button onClick={() => navigate("/library")} className="text-[var(--cp-text-dimmer)] hover:text-[var(--cp-text-dim)] transition">
+                  +{morePlaying} more
+                </button>
+              )}
+            </div>
+            {alsoPlaying.length > 0 ? (
+              alsoPlaying.map((g) => (
+                <button
+                  key={g.game_id}
+                  onClick={() => navigate(`/game/${g.game_id}`)}
+                  className="group flex gap-3 items-center text-left"
+                >
+                  <Cover url={g.game_cover_url} name={g.game_name} seed={g.game_id} label={false} className="w-11 rounded-[6px]" />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[14px] font-medium truncate group-hover:text-[var(--cp-accent)] transition">{g.game_name}</div>
+                    <div className="font-mono font-medium text-[12px] text-[var(--cp-star)] mt-[3px]">
+                      {ratingLine(g.rating) ?? <span className="text-[var(--cp-text-dimmer)]">Not rated</span>}
+                    </div>
+                  </div>
+                </button>
+              ))
+            ) : (
+              <p className="text-[13px] text-[var(--cp-text-dimmer)]">Nothing else in progress.</p>
+            )}
+          </div>
+          {alsoPlaying.length > 0 && (
+            <div className="grid md:hidden grid-cols-2 gap-2.5">
+              {alsoPlaying.map((g) => (
+                <button
+                  key={g.game_id}
+                  onClick={() => navigate(`/game/${g.game_id}`)}
+                  className="tile rounded-[16px] p-3 flex flex-col gap-2 min-w-0 text-left bg-[rgba(30,20,48,.55)]"
+                >
+                  <Cover url={g.game_cover_url} name={g.game_name} seed={g.game_id} label={false} className="w-10 rounded-[6px]" />
+                  <span className="text-[13px] font-medium truncate">{g.game_name}</span>
+                  <span className="font-mono font-medium text-[11px] text-[var(--cp-star)]">
+                    {g.rating ? `${g.rating}/10` : <span className="text-[var(--cp-text-dimmer)]">—</span>}
+                  </span>
+                </button>
               ))}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Two columns: This Week Diary + Your Queue */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-          {/* This Week Diary */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-[13px] text-[var(--cp-text-dim)] font-medium">
-                Diary · this week
-              </p>
-              <button
-                onClick={() => navigate("/diary")}
-                className="text-[var(--cp-accent)] hover:brightness-110 text-[11px] transition"
-              >
+          {/* Diary · this week */}
+          <div className="lg:col-span-5 tile px-4 py-3.5 md:p-[18px] flex flex-col">
+            <div className="flex justify-between text-[13px] mb-1 md:mb-1.5">
+              <span className="text-[var(--cp-text-dim)]">Diary · this week</span>
+              <button onClick={() => navigate("/diary")} className="tile-action">
                 View all →
               </button>
             </div>
             {thisWeekDiary.length > 0 ? (
-              <div className="space-y-0">
-                {thisWeekDiary.slice(0, 4).map((entry) => (
-                  <div
-                    key={entry.id}
-                    onClick={() => navigate(`/game/${entry.game_id}`)}
-                    className="grid grid-cols-[44px_1fr_auto] gap-3 py-2.5 border-b border-dashed border-[var(--cp-border)] cursor-pointer items-center hover:bg-[var(--cp-surf)]/50 transition"
-                  >
-                    <span className="font-mono text-[12px] text-[var(--cp-text-dim)] text-right">
-                      {formatDate(entry.played_at).replace(",", "")}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[var(--cp-text)] text-[13px] truncate">
-                        {entry.game_name}
-                      </p>
-                      <p className="text-[var(--cp-text-dim)] text-[11px] truncate">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="status-dot" style={{ backgroundColor: STATUS_COLORS[entry.status] || "#6b7280" }} />
-                          {entry.status}
-                        </span>
-                        {entry.note && ` · "${entry.note}"`}
-                      </p>
+              thisWeekDiary.slice(0, 4).map((entry) => (
+                <button
+                  key={entry.id}
+                  onClick={() => navigate(`/game/${entry.game_id}`)}
+                  className="tile-row grid grid-cols-[50px_1fr_auto] md:grid-cols-[52px_1fr_auto] gap-2.5 items-center py-2.5 md:py-2 min-h-11 text-left group"
+                >
+                  <span className="font-mono text-[12px] text-[var(--cp-text-dim)]">{shortDate(entry.played_at)}</span>
+                  <div className="min-w-0">
+                    <div className="text-[13px] truncate group-hover:text-[var(--cp-accent)] transition">{entry.game_name}</div>
+                    <div className="flex items-center gap-[5px] text-[11px] text-[var(--cp-text-dim)]">
+                      <span className="status-dot" style={{ background: statusColor(entry.status) }} />
+                      {entry.status}
                     </div>
-                    <span className="font-mono text-[12px] text-[var(--cp-star)]">
-                      {entry.rating ? "★".repeat(Math.min(Math.floor(entry.rating / 2), 5)) + (entry.rating % 2 ? "½" : "") : "—"}
-                    </span>
                   </div>
-                ))}
-              </div>
+                  <span className="font-mono text-[12px] text-[var(--cp-star)]">
+                    {entry.rating ? starString(entry.rating) : "—"}
+                  </span>
+                </button>
+              ))
             ) : (
-              <p className="text-[var(--cp-text-dimmer)] text-sm">No entries this week.</p>
+              <p className="tile-row pt-3 text-[13px] text-[var(--cp-text-dimmer)]">No entries this week.</p>
             )}
           </div>
 
-          {/* Your Queue */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-[13px] text-[var(--cp-text-dim)] font-medium">
+          {/* Your queue — mobile strip */}
+          {queueGames.length > 0 && (
+            <div className="flex md:hidden tile-accent px-4 py-3.5 items-center justify-between gap-3">
+              <div className="flex">
+                {queueGames.slice(0, 4).map((g) => (
+                  <Cover
+                    key={g.game_id}
+                    url={g.game_cover_url}
+                    name={g.game_name}
+                    seed={g.game_id}
+                    label={false}
+                    className="w-10 rounded-[6px] -mr-2.5 border-2 border-[var(--cp-surf-2)]"
+                  />
+                ))}
+              </div>
+              <div className="flex flex-col items-end gap-0.5">
+                <span className="text-[12px]">Queue · {queueGames.length}</span>
+                {queueGames.length > 1 && (
+                  <button onClick={pickRandom} className="text-[13px] font-semibold text-[var(--cp-accent)] min-h-11 md:min-h-0">
+                    Pick one for me →
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* From the community */}
+          {(popularGames.length > 0 || upcomingGames.length > 0) && (
+            <div className="lg:col-span-8 tile p-4 md:p-[18px] flex flex-col gap-3 min-w-0">
+              <div className="flex items-center gap-3 text-[13px]">
+                <span className="text-[var(--cp-text-dim)]">From the community</span>
+                {(
+                  [
+                    ["popular", "HOT"],
+                    ["upcoming", "UPCOMING"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    onClick={() => setCommunityTab(key)}
+                    aria-pressed={communityTab === key}
+                    className={`text-[11px] tracking-[.04em] font-semibold px-2.5 py-1 rounded-full transition ${
+                      communityTab === key
+                        ? "bg-[rgba(233,78,194,.15)] text-[var(--cp-accent)]"
+                        : "text-[var(--cp-text-dimmer)] hover:text-[var(--cp-text-dim)]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex lg:grid lg:grid-cols-7 gap-2.5 overflow-x-auto no-scrollbar -mx-1 px-1 lg:mx-0 lg:px-0">
+                {communityGames.slice(0, 7).map((game) => (
+                  <button
+                    key={game.id}
+                    onClick={() => navigate(`/game/${game.id}`)}
+                    className="group flex flex-col gap-1.5 min-w-0 w-[96px] lg:w-auto shrink-0 text-left"
+                  >
+                    <Cover url={game.cover?.url} size="t_cover_big" name={game.name} seed={game.id} hover className="w-full rounded-[10px]" />
+                    <span className="text-[11px] text-[var(--cp-text-dim)] truncate group-hover:text-[var(--cp-text)] transition">
+                      {game.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {/* Your queue (accent tile) — desktop */}
+          <div className="hidden md:flex lg:col-span-4 tile-accent p-[18px] flex-col justify-between gap-3.5">
+            <div className="flex justify-between text-[13px]">
+              <span>
                 Your queue · {queueGames.length} {queueGames.length === 1 ? "game" : "games"}
-              </p>
-              <button
-                onClick={() => navigate("/library")}
-                className="text-[var(--cp-accent)] hover:brightness-110 text-[11px] transition"
-              >
+              </span>
+              <button onClick={() => navigate("/library")} className="hover:text-[var(--cp-accent-soft)] transition">
                 View all →
               </button>
             </div>
             {queueGames.length > 0 ? (
               <>
-                <div className="grid grid-cols-4 gap-2">
-                  {queueGames.slice(0, 4).map((game) => (
-                    <div
-                      key={game.game_id}
-                      onClick={() => navigate(`/game/${game.game_id}`)}
-                      className="cursor-pointer group"
-                    >
-                      {getCoverUrl(game.game_cover_url) ? (
-                        <img
-                          src={getCoverUrl(game.game_cover_url)!}
-                          alt={game.game_name}
-                          className="w-full aspect-[3/4] object-cover rounded-md cover-hover"
-                        />
-                      ) : (
-                        <div className="w-full aspect-[3/4] bg-[var(--cp-surf-2)] rounded-md flex items-center justify-center text-[var(--cp-text-dimmer)] text-[9px] cover-placeholder p-1 text-center">
-                          {game.game_name}
-                        </div>
-                      )}
-                    </div>
+                <div className="flex">
+                  {queueGames.slice(0, 4).map((g) => (
+                    <button key={g.game_id} onClick={() => navigate(`/game/${g.game_id}`)} className="-mr-3.5 transition-transform hover:-translate-y-1">
+                      <Cover
+                        url={g.game_cover_url}
+                        name={g.game_name}
+                        seed={g.game_id}
+                        label={false}
+                        className="w-[70px] rounded-[8px] border-2 border-[var(--cp-surf-2)] shadow-[0_8px_20px_rgba(0,0,0,.4)]"
+                      />
+                    </button>
                   ))}
                 </div>
                 {queueGames.length > 1 && (
-                  <div className="flex items-center justify-between mt-3 px-3 py-2.5 bg-[var(--cp-surf)] border border-dashed border-[var(--cp-border)] rounded-lg">
-                    <span className="text-[var(--cp-text-dim)] text-[12px]">Can't decide?</span>
-                    <button
-                      onClick={() => {
-                        const random = queueGames[Math.floor(Math.random() * queueGames.length)]
-                        navigate(`/game/${random.game_id}`)
-                      }}
-                      className="text-[12px] text-[var(--cp-accent)] font-semibold hover:brightness-110 transition"
-                    >
+                  <div className="flex items-center justify-between px-3.5 py-3 rounded-[12px] bg-[rgba(10,6,16,.5)]">
+                    <span className="text-[13px]">Can't decide?</span>
+                    <button onClick={pickRandom} className="text-[13px] font-semibold text-[var(--cp-accent)] hover:text-[var(--cp-accent-soft)] transition">
                       Pick one for me →
                     </button>
                   </div>
                 )}
               </>
             ) : (
-              <p className="text-[var(--cp-text-dimmer)] text-sm">
+              <p className="text-[13px] text-[var(--cp-text-dim)]">
                 No games in your queue.{" "}
-                <span onClick={() => navigate("/search")} className="text-[var(--cp-accent)] cursor-pointer hover:brightness-110 transition">
+                <button onClick={() => navigate("/search")} className="text-[var(--cp-accent)] hover:text-[var(--cp-accent-soft)] transition">
                   Search for games
-                </span>
+                </button>
               </p>
             )}
           </div>
         </div>
-
-        {/* From the Community */}
-        {(popularGames.length > 0 || upcomingGames.length > 0) && (
-          <div className="mb-8">
-            <div className="flex items-center gap-4 mb-3">
-              <p className="text-[13px] text-[var(--cp-text-dim)] font-medium">
-                From the community
-              </p>
-              <div className="flex gap-1">
-                <button
-                  onClick={() => setCommunityTab("popular")}
-                  className={`text-[12px] tracking-[.04em] uppercase font-semibold px-2.5 py-1 rounded-sm transition ${communityTab === "popular" ? "bg-[var(--cp-accent)]/15 text-[var(--cp-accent)]" : "text-[var(--cp-text-dimmer)] hover:text-[var(--cp-text-dim)]"}`}
-                >
-                  HOT
-                </button>
-                <button
-                  onClick={() => setCommunityTab("upcoming")}
-                  className={`text-[12px] tracking-[.04em] uppercase font-semibold px-2.5 py-1 rounded-sm transition ${communityTab === "upcoming" ? "bg-[var(--cp-accent)]/15 text-[var(--cp-accent)]" : "text-[var(--cp-text-dimmer)] hover:text-[var(--cp-text-dim)]"}`}
-                >
-                  UPCOMING
-                </button>
-              </div>
-            </div>
-            <div className="flex gap-3 overflow-x-auto pb-2" style={{ scrollbarWidth: "thin" }}>
-              {communityGames.slice(0, 10).map((game) => {
-                const cover = getGameCoverUrl(game)
-                return (
-                  <div
-                    key={game.id}
-                    onClick={() => navigate(`/game/${game.id}`)}
-                    className="cursor-pointer group shrink-0 w-[132px]"
-                  >
-                    {cover ? (
-                      <img
-                        src={cover}
-                        alt={game.name}
-                        className="w-full aspect-[3/4] object-cover rounded-md cover-hover"
-                      />
-                    ) : (
-                      <div className="w-full aspect-[3/4] bg-[var(--cp-surf)] rounded-md flex items-center justify-center text-[var(--cp-text-dimmer)] text-xs cover-placeholder p-2 text-center">
-                        {game.name}
-                      </div>
-                    )}
-                    <p className="text-[11px] text-[var(--cp-text-dim)] mt-1.5 truncate">
-                      {game.name}
-                    </p>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Library overview (if no playing games, show recent library) */}
-        {playingGames.length === 0 && recentGames.length > 0 && (
-          <div className="mb-8">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-[13px] text-[var(--cp-text-dim)] font-medium">
-                Your library
-              </p>
-              <button
-                onClick={() => navigate("/library")}
-                className="text-[var(--cp-accent)] hover:brightness-110 text-[11px] transition"
-              >
-                View all →
-              </button>
-            </div>
-            <div className="grid grid-cols-4 md:grid-cols-8 gap-2">
-              {recentGames.slice(0, 8).map((game) => (
-                <div
-                  key={game.game_id}
-                  onClick={() => navigate(`/game/${game.game_id}`)}
-                  className="cursor-pointer group"
-                >
-                  {getCoverUrl(game.game_cover_url) ? (
-                    <img
-                      src={getCoverUrl(game.game_cover_url)!}
-                      alt={game.game_name}
-                      className="w-full aspect-[3/4] object-cover rounded-md cover-hover"
-                    />
-                  ) : (
-                    <div className="w-full aspect-[3/4] bg-[var(--cp-surf-2)] rounded-md flex items-center justify-center text-[var(--cp-text-dimmer)] text-[9px] cover-placeholder p-1 text-center">
-                      {game.game_name}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
+
+      {logOpen && hero && (
+        <DiaryEntryModal
+          initialGame={{ id: hero.game_id, name: hero.game_name, cover: hero.game_cover_url ? { url: hero.game_cover_url } : null }}
+          initialStatus="Playing"
+          onClose={() => setLogOpen(false)}
+          onCreated={(entry) => setRecentDiary((prev) => [entry, ...prev].slice(0, 6))}
+        />
+      )}
     </div>
   )
 }

@@ -4,7 +4,8 @@ import api from "../api"
 import { useAuth } from "../AuthContext"
 import { GAME_STATUSES } from "../types"
 import type { Game, LibraryEntry, DiaryEntry } from "../types"
-import { getCoverUrl, getYear } from "../utils"
+import { getCoverUrl, getYear, STATUS_COLORS } from "../utils"
+import Cover from "../components/Cover"
 import Toast from "../components/Toast"
 import { DetailSkeleton } from "../components/Skeleton"
 import PlatformIcon from "../components/PlatformIcon"
@@ -12,16 +13,15 @@ import StoreLink from "../components/StoreLink"
 import AddToList from "../components/AddToList"
 import useTitle from "../hooks/useTitle"
 
-const STATUS_COLORS: Record<string, string> = {
-  Completed: "#22c55e",
-  Playing: "#3b82f6",
-  "Want to Play": "#eab308",
-  Dropped: "#ef4444",
-}
-
 const RAIL_LABEL =
   "text-[12px] uppercase tracking-[.06em] font-semibold text-[var(--cp-text-dim)]"
 const RAIL_HINT = "text-[12px] text-[var(--cp-text-dimmer)]"
+
+function titleSize(name: string) {
+  if (name.length > 40) return "text-[38px] md:text-[56px] lg:text-[64px]"
+  if (name.length > 22) return "text-[44px] md:text-[64px] lg:text-[76px]"
+  return "text-[52px] md:text-[80px] lg:text-[96px]"
+}
 
 function getBackdropUrl(game: Game): string | null {
   const source = game.artworks?.[0] || game.screenshots?.[0]
@@ -172,8 +172,8 @@ export default function GameDetail() {
 
   if (loading)
     return (
-      <div className="min-h-screen bg-[var(--cp-bg)] p-8">
-        <div className="max-w-6xl mx-auto">
+      <div className="min-h-screen px-[18px] md:px-8 pt-[96px] md:pt-[120px]">
+        <div className="max-w-[1280px] mx-auto">
           <DetailSkeleton />
         </div>
       </div>
@@ -189,9 +189,27 @@ export default function GameDetail() {
   const statusColor = status ? STATUS_COLORS[status] : null
   const ratingUnlocked = status === "Completed"
   const recentSessions = sessions.slice(0, 3)
+  const cover = getCoverUrl(game)
+  const critic = game.aggregated_rating
+  const criticStyle =
+    critic == null
+      ? null
+      : critic >= 75
+        ? { bg: "rgba(34,197,94,.15)", fg: "#4ade80", bd: "rgba(34,197,94,.3)" }
+        : critic >= 50
+          ? { bg: "rgba(234,179,8,.15)", fg: "#facc15", bd: "rgba(234,179,8,.3)" }
+          : { bg: "rgba(239,68,68,.15)", fg: "#f87171", bd: "rgba(239,68,68,.3)" }
+
+  const saveLabel = saving
+    ? "Saving…"
+    : justSaved
+      ? "Saved ✓"
+      : willCreateDiaryEntry
+        ? "Save · creates diary entry"
+        : "Save"
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)]">
+    <div className="relative min-h-screen bg-[var(--cp-bg)]">
       {success && (
         <Toast
           message={success}
@@ -203,432 +221,351 @@ export default function GameDetail() {
         <Toast message={error} type="error" onClose={() => setError("")} />
       )}
 
-      {/* BACKDROP */}
-      <div className="relative h-[240px] md:h-[360px] overflow-hidden">
+      {/* BACKDROP — the top bar floats over it */}
+      <div className="absolute inset-x-0 top-0 h-[320px] md:h-[420px] overflow-hidden">
         {backdrop ? (
-          <img
-            src={backdrop}
-            alt=""
-            className="w-full h-full object-cover scale-105 blur-[2px]"
-          />
+          <img src={backdrop} alt="" className="w-full h-full object-cover scale-105" />
         ) : (
-          <div className="w-full h-full bg-gradient-to-br from-[var(--cp-surf)] to-[var(--cp-bg)]" />
+          <div
+            className="w-full h-full"
+            style={{ background: "linear-gradient(200deg,#1e3a8a,#4c1d95 45%,#831843)" }}
+          />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[var(--cp-bg)] via-[var(--cp-bg)]/75 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[var(--cp-bg)]/60 to-transparent" />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(0deg,#0a0610 0%,rgba(10,6,16,.75) 45%,rgba(10,6,16,.2) 100%)",
+          }}
+        />
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 md:px-6 -mt-48 md:-mt-56 relative z-10">
-        <button
-          onClick={() => navigate(-1)}
-          className="text-white/50 hover:text-white text-[12px] uppercase tracking-[.04em] font-semibold mb-6 inline-flex items-center gap-2 transition"
-        >
-          ← Back
-        </button>
+      <div className="relative max-w-[1280px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-7 items-start px-3.5 md:px-8 pt-[96px] md:pt-[120px] pb-10">
+        {/* LEFT: identity + content */}
+        <div className="flex flex-col gap-6 md:gap-7 min-w-0">
+          <button
+            onClick={() => navigate(-1)}
+            className="self-start px-1 md:px-0 text-[12px] font-semibold tracking-[.04em] text-white/60 hover:text-white transition"
+          >
+            ← BACK
+          </button>
 
-        {/* 2-col layout: content + sticky rail */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 lg:gap-8 items-start">
-          {/* LEFT: content */}
-          <div className="min-w-0">
-            <div className="flex flex-col md:flex-row gap-5 md:gap-7 md:items-end">
-              {getCoverUrl(game) ? (
-                <img
-                  src={getCoverUrl(game)!}
-                  alt={game.name}
-                  className="w-40 md:w-48 rounded-lg shadow-[0_8px_40px_rgba(0,0,0,0.8)] ring-1 ring-white/10 shrink-0"
-                />
-              ) : (
-                <div className="w-40 md:w-48 aspect-[3/4] bg-[var(--cp-surf)] rounded-lg flex items-center justify-center text-[var(--cp-text-dimmer)] ring-1 ring-white/10 cover-placeholder text-lg italic shrink-0">
-                  {game.name}
-                </div>
-              )}
+          <div className="flex flex-col md:flex-row gap-5 md:gap-7 md:items-end px-1 md:px-0">
+            {cover ? (
+              <img
+                src={cover}
+                alt={game.name}
+                className="w-[140px] md:w-[200px] aspect-[3/4] object-cover rounded-[16px] border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,.8)] shrink-0"
+              />
+            ) : (
+              <div className="w-[140px] md:w-[200px] aspect-[3/4] rounded-[16px] border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,.8)] shrink-0 flex items-center justify-center p-4 text-center cover-placeholder text-[20px] text-[var(--cp-text-dim)] bg-[linear-gradient(160deg,#2a1a5a,#5a1a3a)]">
+                {game.name}
+              </div>
+            )}
 
-              <div className="flex-1 min-w-0 md:pb-2">
-                <div className="text-[13px] text-[var(--cp-text-dim)] mb-2">
-                  <span className="font-mono tabular-nums">
-                    {getYear(game.first_release_date) || "—"}
+            <div className="flex flex-col gap-3.5 md:pb-1.5 min-w-0">
+              <span className="text-[13px] text-[var(--cp-text-soft)]">
+                <span className="font-mono">{getYear(game.first_release_date) || "—"}</span>
+                {developer && <> · {developer}</>}
+              </span>
+              <h1 className={`display leading-[.9] tracking-[-.035em] break-words ${titleSize(game.name)}`}>
+                {game.name}
+              </h1>
+              <div className="flex items-center gap-2 flex-wrap">
+                {game.genres?.slice(0, 4).map((g) => (
+                  <span
+                    key={g.name}
+                    className="px-3 py-1.5 rounded-full text-[12px] font-medium text-[var(--cp-accent-soft)] bg-[rgba(233,78,194,.12)] border border-[rgba(233,78,194,.3)]"
+                  >
+                    {g.name}
                   </span>
-                  {developer && <> · {developer}</>}
-                </div>
-                <h1 className="font-display text-3xl md:text-[2.75rem] text-[var(--cp-text)] leading-[1.05] tracking-tight">
-                  {game.name}
-                </h1>
-
-                {game.genres && (
-                  <div className="flex gap-1.5 mt-4 flex-wrap">
-                    {game.genres.slice(0, 5).map((g) => (
+                ))}
+                {criticStyle && (
+                  <>
+                    {game.genres && game.genres.length > 0 && (
+                      <span className="w-px h-5 bg-[rgba(236,230,245,.15)] mx-1.5" aria-hidden />
+                    )}
+                    <span className="flex items-center gap-2">
                       <span
-                        key={g.name}
-                        className="px-2.5 py-1 rounded-sm text-[11.5px] font-medium text-[var(--cp-accent)]/90 bg-[var(--cp-accent)]/10 border border-[var(--cp-accent)]/25"
+                        className="w-10 h-10 rounded-[12px] flex items-center justify-center font-mono font-bold text-[14px] border"
+                        style={{ background: criticStyle.bg, color: criticStyle.fg, borderColor: criticStyle.bd }}
                       >
-                        {g.name}
+                        {critic!.toFixed(0)}
                       </span>
-                    ))}
-                  </div>
+                      <span className="text-[12px] font-semibold tracking-[.04em] text-[var(--cp-text-dim)]">CRITIC</span>
+                    </span>
+                  </>
                 )}
-
-                <div className="flex items-center gap-4 mt-4 flex-wrap">
-                  {game.aggregated_rating && (
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className={`w-10 h-10 rounded-md flex items-center justify-center font-mono tabular-nums font-bold text-sm ring-1 ${
-                          game.aggregated_rating >= 75
-                            ? "bg-green-500/15 text-green-400 ring-green-500/30"
-                            : game.aggregated_rating >= 50
-                              ? "bg-yellow-500/15 text-yellow-400 ring-yellow-500/30"
-                              : "bg-red-500/15 text-red-400 ring-red-500/30"
-                        }`}
-                      >
-                        {game.aggregated_rating.toFixed(0)}
-                      </div>
-                      <span className="text-[var(--cp-text-dim)] text-[12px] uppercase tracking-[.04em] font-semibold">
-                        Critic
-                      </span>
-                    </div>
-                  )}
-
-                  {game.platforms && (
-                    <div className="flex gap-1.5 flex-wrap">
-                      {game.platforms.slice(0, 4).map((p) => (
-                        <PlatformIcon
-                          key={p.name}
-                          name={p.name}
-                          abbreviation={p.abbreviation}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
+                {game.platforms && (
+                  <span className="flex gap-1.5 flex-wrap md:ml-2">
+                    {game.platforms.slice(0, 4).map((p) => (
+                      <PlatformIcon key={p.name} name={p.name} abbreviation={p.abbreviation} />
+                    ))}
+                  </span>
+                )}
               </div>
             </div>
-
-            {/* Summary — no "About" label, paragraph carries itself */}
-            {game.summary && (
-              <div className="mt-8">
-                <p
-                  className={`text-[var(--cp-text-dim)] text-sm leading-relaxed ${
-                    !expandSummary && summaryLong ? "line-clamp-5" : ""
-                  }`}
-                >
-                  {game.summary}
-                </p>
-                {summaryLong && (
-                  <button
-                    onClick={() => setExpandSummary(!expandSummary)}
-                    className="text-[var(--cp-accent)] text-xs mt-2 hover:brightness-110 transition font-medium"
-                  >
-                    {expandSummary ? "Show less" : "Read more →"}
-                  </button>
-                )}
-              </div>
-            )}
-
-            {storeLinks.length > 0 && (
-              <div className="mt-6 flex gap-2 flex-wrap">
-                {storeLinks.map((w, i) => (
-                  <StoreLink key={i} url={w.url} category={w.category} />
-                ))}
-              </div>
-            )}
-
-            {similarGames.length > 0 && (
-              <div className="mt-8">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="text-[12px] font-medium text-[var(--cp-text-dim)]">
-                    More like this
-                  </div>
-                  <Link
-                    to={`/search?similar=${id}`}
-                    className="text-[12px] text-[var(--cp-text-dim)] hover:text-[var(--cp-accent)] transition"
-                  >
-                    See all →
-                  </Link>
-                </div>
-                <div className="grid grid-cols-3 md:grid-cols-5 gap-3">
-                  {similarGames.slice(0, 5).map((g) => (
-                    <div
-                      key={g.id}
-                      onClick={() => navigate(`/game/${g.id}`)}
-                      className="cursor-pointer group"
-                    >
-                      {getCoverUrl(g) ? (
-                        <img
-                          src={getCoverUrl(g)!}
-                          alt={g.name}
-                          className="w-full aspect-[3/4] object-cover rounded-md cover-hover"
-                        />
-                      ) : (
-                        <div className="w-full aspect-[3/4] bg-[var(--cp-surf)] rounded-md flex items-center justify-center text-[var(--cp-text-dimmer)] text-xs cover-placeholder italic p-2 text-center">
-                          {g.name}
-                        </div>
-                      )}
-                      <p className="text-[11px] text-[var(--cp-text-dim)] mt-1.5 truncate">
-                        {g.name}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="h-20" />
           </div>
 
-          {/* RIGHT: sticky library rail */}
-          <aside className="lg:sticky lg:top-4 space-y-3">
-            {!user ? (
-              <div className="border border-[var(--cp-border)] rounded-lg bg-[var(--cp-surf)]/60 p-6 text-center backdrop-blur-sm">
-                <div className="font-display text-xl text-[var(--cp-text)] mb-4">
-                  Sign in to track
-                </div>
+          {game.summary && (
+            <div className="tile p-4 md:p-5 flex flex-col gap-2.5">
+              <p
+                className={`text-[15px] leading-[1.65] text-[var(--cp-text-soft)] max-w-[70ch] [text-wrap:pretty] ${
+                  !expandSummary && summaryLong ? "line-clamp-5" : ""
+                }`}
+              >
+                {game.summary}
+              </p>
+              {summaryLong && (
                 <button
-                  onClick={() => navigate("/login")}
-                  className="w-full px-4 py-2.5 rounded-sm bg-[var(--cp-accent)] text-white font-semibold text-sm hover:brightness-110 transition"
+                  onClick={() => setExpandSummary(!expandSummary)}
+                  className="self-start text-[12px] font-medium text-[var(--cp-accent)] hover:text-[var(--cp-accent-soft)] transition"
                 >
-                  Sign in
+                  {expandSummary ? "Show less" : "Read more →"}
                 </button>
+              )}
+            </div>
+          )}
+
+          {storeLinks.length > 0 && (
+            <div className="flex gap-2 flex-wrap">
+              {storeLinks.map((w, i) => (
+                <StoreLink key={i} url={w.url} category={w.category} />
+              ))}
+            </div>
+          )}
+
+          {similarGames.length > 0 && (
+            <div className="tile p-4 md:p-[18px] flex flex-col gap-3.5">
+              <div className="flex justify-between text-[13px]">
+                <span className="text-[var(--cp-text-dim)]">More like this</span>
+                <Link
+                  to={`/search?similar=${id}`}
+                  className="text-[12px] text-[var(--cp-text-dim)] hover:text-[var(--cp-accent)] transition"
+                >
+                  See all →
+                </Link>
               </div>
-            ) : (
-              <div className="border border-[var(--cp-border)] rounded-lg bg-[var(--cp-surf)]/70 backdrop-blur-sm overflow-hidden">
-                {/* Header — status ribbon when chosen, mono TRACK label otherwise */}
-                <div className="px-4 py-3 border-b border-[var(--cp-border)] flex items-center justify-between min-h-[44px]">
-                  {status && statusColor ? (
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-2 h-2 rounded-full"
-                        style={{ background: statusColor }}
-                      />
-                      <span
-                        className="text-[12px] uppercase tracking-[.06em] font-semibold"
-                        style={{ color: statusColor }}
+              <div className="grid grid-cols-3 md:grid-cols-5 gap-2.5 md:gap-3">
+                {similarGames.slice(0, 5).map((g) => (
+                  <button
+                    key={g.id}
+                    onClick={() => navigate(`/game/${g.id}`)}
+                    className="group flex flex-col gap-1.5 min-w-0 text-left"
+                  >
+                    <Cover
+                      url={g.cover?.url}
+                      size="t_cover_big"
+                      name={g.name}
+                      seed={g.id}
+                      hover
+                      className="w-full rounded-[12px]"
+                      labelClassName="text-[12px]"
+                    />
+                    <span className="text-[12px] text-[var(--cp-text-dim)] truncate group-hover:text-[var(--cp-text)] transition">
+                      {g.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* RIGHT: track rail */}
+        <aside className="lg:mt-14 rounded-[22px] overflow-hidden border border-[rgba(236,230,245,.10)] shadow-[0_30px_60px_rgba(0,0,0,.45)] backdrop-blur-[24px] bg-[var(--cp-glass-strong)]">
+          {!user ? (
+            <div className="p-6 text-center flex flex-col gap-4">
+              <div className="font-display text-[22px]">Sign in to track</div>
+              <button onClick={() => navigate("/login")} className="btn-primary h-[46px] text-[14px] font-semibold">
+                Sign in
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 px-[18px] py-3.5 border-b border-[var(--cp-hairline)] min-h-11">
+                {status && statusColor ? (
+                  <>
+                    <span className="w-2 h-2 rounded-full" style={{ background: statusColor }} />
+                    <span
+                      className="text-[12px] uppercase tracking-[.06em] font-semibold"
+                      style={{ color: statusColor }}
+                    >
+                      {status}
+                    </span>
+                  </>
+                ) : (
+                  <span className={RAIL_LABEL}>Track</span>
+                )}
+              </div>
+
+              <div className="p-[18px] flex flex-col gap-5">
+                <div className="grid grid-cols-2 gap-2">
+                  {GAME_STATUSES.map((s) => {
+                    const active = status === s
+                    const color = STATUS_COLORS[s]
+                    return (
+                      <button
+                        key={s}
+                        onClick={() => setStatus(s)}
+                        aria-pressed={active}
+                        className="flex items-center gap-2 px-3 py-[11px] rounded-[12px] text-[12.5px] text-left border transition hover:brightness-125"
+                        style={{
+                          background: active ? `${color}1f` : "rgba(10,6,16,.35)",
+                          borderColor: active ? color : "var(--cp-hairline)",
+                          color: active ? color : "var(--cp-text-dim)",
+                        }}
                       >
-                        {status}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className={RAIL_LABEL}>Track</span>
-                  )}
+                        <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: color }} />
+                        <span className="truncate">{s}</span>
+                      </button>
+                    )
+                  })}
                 </div>
 
-                <div className="p-4 space-y-5">
-                  {/* STATUS — segmented (no label, the chips speak for themselves) */}
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {GAME_STATUSES.map((s) => {
-                      const active = status === s
-                      const color = STATUS_COLORS[s]
+                {/* SCORE — gated on Completed */}
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex justify-between">
+                    <span className={RAIL_LABEL}>Score</span>
+                    {ratingUnlocked && rating ? (
+                      <span className="font-mono text-[12px] text-[var(--cp-star)]">{rating} / 10</span>
+                    ) : null}
+                  </div>
+                  <div
+                    className={`grid grid-cols-10 gap-1 ${ratingUnlocked ? "" : "opacity-40 pointer-events-none select-none"}`}
+                    aria-hidden={!ratingUnlocked}
+                  >
+                    {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+                      const active = ratingUnlocked && rating !== null && n <= rating
                       return (
                         <button
-                          key={s}
-                          onClick={() => setStatus(s)}
-                          className="px-2.5 py-2 rounded-sm text-xs text-left transition flex items-center gap-2 border"
+                          key={n}
+                          disabled={!ratingUnlocked}
+                          onClick={() => setRating(rating === n ? null : n)}
+                          className="aspect-square rounded-[8px] font-mono font-semibold text-[12px] flex items-center justify-center border transition"
                           style={{
-                            borderColor: active ? color : "var(--cp-border)",
-                            background: active ? `${color}1a` : "transparent",
-                            color: active ? color : "var(--cp-text-dim)",
+                            background: active ? "var(--cp-star)" : "transparent",
+                            color: active ? "var(--cp-bg)" : "var(--cp-text-dimmer)",
+                            borderColor: active ? "var(--cp-star)" : "rgba(236,230,245,.10)",
                           }}
                         >
-                          <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ background: color }}
-                          />
-                          <span className="truncate">{s}</span>
+                          {n}
                         </button>
                       )
                     })}
                   </div>
-
-                  {/* SCORE — gated on Completed */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className={RAIL_LABEL}>Score</span>
-                      {ratingUnlocked && rating ? (
-                        <span className="font-mono tabular-nums text-[12px] text-[var(--cp-star)]">
-                          {rating} / 10
-                        </span>
-                      ) : null}
-                    </div>
-                    {ratingUnlocked ? (
-                      <div className="grid grid-cols-10 gap-1">
-                        {Array.from({ length: 10 }, (_, i) => i + 1).map(
-                          (n) => {
-                            const active = rating !== null && n <= rating
-                            return (
-                              <button
-                                key={n}
-                                onClick={() =>
-                                  setRating(rating === n ? null : n)
-                                }
-                                className="aspect-square rounded-sm text-[12px] font-mono tabular-nums font-semibold transition flex items-center justify-center"
-                                style={{
-                                  background: active
-                                    ? "var(--cp-star)"
-                                    : "transparent",
-                                  color: active
-                                    ? "var(--cp-bg)"
-                                    : "var(--cp-text-dimmer)",
-                                  border: active
-                                    ? "1px solid var(--cp-star)"
-                                    : "1px solid var(--cp-border)",
-                                }}
-                              >
-                                {n}
-                              </button>
-                            )
-                          },
-                        )}
-                      </div>
-                    ) : (
-                      <div
-                        aria-hidden
-                        className="grid grid-cols-10 gap-1 opacity-40 pointer-events-none select-none"
-                      >
-                        {Array.from({ length: 10 }, (_, i) => i + 1).map(
-                          (n) => (
-                            <div
-                              key={n}
-                              className="aspect-square rounded-sm text-[12px] font-mono tabular-nums font-semibold flex items-center justify-center border border-[var(--cp-border)] text-[var(--cp-text-dimmer)]"
-                            >
-                              {n}
-                            </div>
-                          ),
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* REVIEW — gated on Completed */}
-                  {ratingUnlocked && (
-                    <div>
-                      <div className="flex items-baseline justify-between mb-2">
-                        <span className={RAIL_LABEL}>Review</span>
-                        <span className={RAIL_HINT}>optional</span>
-                      </div>
-                      <textarea
-                        value={review}
-                        onChange={(e) => setReview(e.target.value)}
-                        rows={3}
-                        maxLength={2000}
-                        className="w-full p-2.5 rounded-sm bg-transparent text-[var(--cp-text)] outline-none focus:ring-1 focus:ring-[var(--cp-accent)]/50 resize-none border border-[var(--cp-border)] text-sm leading-relaxed"
-                      />
-                    </div>
-                  )}
-
-                  {/* PLAYED ON — only relevant when this save will create a diary entry */}
-                  {willCreateDiaryEntry && (
-                    <div>
-                      <div className="flex items-baseline justify-between mb-2">
-                        <span className={RAIL_LABEL}>Played on</span>
-                        <span className={RAIL_HINT}>defaults to today</span>
-                      </div>
-                      <input
-                        type="date"
-                        value={playedAt}
-                        max={new Date().toISOString().split("T")[0]}
-                        onChange={(e) => setPlayedAt(e.target.value)}
-                        onKeyDown={(e) => e.preventDefault()}
-                        onClick={(e) => {
-                          try {
-                            (e.currentTarget as HTMLInputElement).showPicker?.()
-                          } catch {
-                            // showPicker can throw if not triggered by a user gesture
-                          }
-                        }}
-                        className="w-full p-2 rounded-sm bg-transparent text-[var(--cp-text)] outline-none focus:ring-1 focus:ring-[var(--cp-accent)]/50 border border-[var(--cp-border)] text-sm cursor-pointer"
-                      />
-                    </div>
-                  )}
-
-                  {/* PRIMARY CTA */}
-                  <button
-                    onClick={handleSave}
-                    disabled={!status || saving}
-                    className="w-full py-2.5 rounded-sm bg-[var(--cp-accent)] text-white text-sm font-semibold hover:brightness-110 transition disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    {saving ? "Saving…" : justSaved ? "Saved ✓" : "Save"}
-                  </button>
-
-                  {/* Secondary outline chips: Add to list · Share */}
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      onClick={() => setListModalOpen((v) => !v)}
-                      className="py-2 rounded-sm border border-[var(--cp-border)] text-[12.5px] text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] hover:border-[var(--cp-text-dimmer)] transition"
-                    >
-                      + Add to list
-                    </button>
-                    <button
-                      onClick={() => {
-                        const url = window.location.href
-                        if (navigator.share) {
-                          navigator
-                            .share({ title: game.name, url })
-                            .catch(() => {})
-                        } else {
-                          navigator.clipboard?.writeText(url)
-                          setSuccess("Link copied")
-                        }
-                      }}
-                      className="py-2 rounded-sm border border-[var(--cp-border)] text-[12.5px] text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] hover:border-[var(--cp-text-dimmer)] transition"
-                    >
-                      Share
-                    </button>
-                  </div>
-
-                  {listModalOpen && (
-                    <div className="pt-2">
-                      <AddToList gameId={Number(id)} />
-                    </div>
-                  )}
                 </div>
 
-                {/* SESSIONS — read-only history of status transitions; entries are auto-created on save */}
-                {status && (
-                  <div className="border-t border-[var(--cp-border)] p-4 space-y-3">
-                    <div className="flex items-baseline gap-2">
-                      <span className={RAIL_LABEL}>Sessions</span>
-                      {sessions.length > 0 && (
-                        <span className="font-mono tabular-nums text-[12px] text-[var(--cp-text-dimmer)]">
-                          {sessions.length}
-                        </span>
-                      )}
+                {/* REVIEW — gated on Completed */}
+                {ratingUnlocked && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-baseline justify-between">
+                      <span className={RAIL_LABEL}>Review</span>
+                      <span className={RAIL_HINT}>optional</span>
                     </div>
-
-                    {sessions.length > 0 ? (
-                      <ul className="space-y-1.5">
-                        {recentSessions.map((s) => (
-                          <li
-                            key={s.id}
-                            className="flex items-baseline gap-2 text-[12.5px] leading-snug"
-                          >
-                            <span className="font-mono tabular-nums text-[12px] text-[var(--cp-text-dimmer)] shrink-0 w-14">
-                              {formatSessionDate(s.played_at)}
-                            </span>
-                            <span
-                              className="w-1.5 h-1.5 rounded-full shrink-0"
-                              style={{
-                                background:
-                                  STATUS_COLORS[s.status] ||
-                                  "var(--cp-text-dimmer)",
-                              }}
-                              aria-hidden
-                            />
-                            <span className="text-[var(--cp-text-dim)] truncate">
-                              {s.status}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-[12px] text-[var(--cp-text-dimmer)] leading-relaxed">
-                        Sessions appear automatically when you mark this game as
-                        Playing or Completed.
-                      </p>
-                    )}
+                    <textarea
+                      value={review}
+                      onChange={(e) => setReview(e.target.value)}
+                      rows={3}
+                      maxLength={2000}
+                      className="field min-h-[72px] px-3 py-2.5 font-display italic text-[15px] leading-[1.5] text-[var(--cp-text-soft)] resize-none"
+                    />
                   </div>
                 )}
+
+                {/* PLAYED ON — only relevant when this save will create a diary entry */}
+                {willCreateDiaryEntry && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-baseline justify-between">
+                      <span className={RAIL_LABEL}>Played on</span>
+                      <span className={RAIL_HINT}>defaults to today</span>
+                    </div>
+                    <input
+                      type="date"
+                      value={playedAt}
+                      max={new Date().toISOString().split("T")[0]}
+                      onChange={(e) => setPlayedAt(e.target.value)}
+                      onKeyDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        try {
+                          (e.currentTarget as HTMLInputElement).showPicker?.()
+                        } catch {
+                          // showPicker can throw if not triggered by a user gesture
+                        }
+                      }}
+                      className="field w-full px-3 py-2 text-sm cursor-pointer [color-scheme:dark]"
+                    />
+                  </div>
+                )}
+
+                <button
+                  onClick={handleSave}
+                  disabled={!status || saving}
+                  className="btn-primary h-[46px] text-[14px] font-semibold"
+                >
+                  {saveLabel}
+                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => setListModalOpen((v) => !v)}
+                    aria-expanded={listModalOpen}
+                    className="h-10 rounded-full border border-[rgba(236,230,245,.12)] text-[12.5px] text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] hover:border-[rgba(236,230,245,.25)] transition"
+                  >
+                    + Add to list
+                  </button>
+                  <button
+                    onClick={() => {
+                      const url = window.location.href
+                      if (navigator.share) {
+                        navigator.share({ title: game.name, url }).catch(() => {})
+                      } else {
+                        navigator.clipboard?.writeText(url)
+                        setSuccess("Link copied")
+                      }
+                    }}
+                    className="h-10 rounded-full border border-[rgba(236,230,245,.12)] text-[12.5px] text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] hover:border-[rgba(236,230,245,.25)] transition"
+                  >
+                    Share
+                  </button>
+                </div>
+
+                {listModalOpen && <AddToList gameId={Number(id)} />}
               </div>
-            )}
-          </aside>
-        </div>
+
+              {/* SESSIONS — read-only history; entries are auto-created on save */}
+              {status && (
+                <div className="border-t border-[var(--cp-hairline)] px-[18px] py-4 flex flex-col gap-2.5">
+                  <span className={RAIL_LABEL}>
+                    Sessions{" "}
+                    {sessions.length > 0 && (
+                      <span className="font-mono text-[var(--cp-text-dimmer)] normal-case tracking-normal">{sessions.length}</span>
+                    )}
+                  </span>
+                  {sessions.length > 0 ? (
+                    recentSessions.map((s) => (
+                      <div key={s.id} className="flex items-center gap-2.5 text-[12.5px]">
+                        <span className="w-14 font-mono text-[12px] text-[var(--cp-text-dimmer)] shrink-0">
+                          {formatSessionDate(s.played_at)}
+                        </span>
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ background: STATUS_COLORS[s.status] || "var(--cp-text-dimmer)" }}
+                          aria-hidden
+                        />
+                        <span className="text-[var(--cp-text-dim)] truncate">{s.status}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-[12px] text-[var(--cp-text-dimmer)] leading-relaxed">
+                      Sessions appear automatically when you mark this game as Playing or Completed.
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </aside>
       </div>
     </div>
   )

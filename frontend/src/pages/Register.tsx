@@ -46,7 +46,7 @@ export default function Register() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)] flex items-center justify-center">
+    <div className="min-h-screen flex items-center justify-center">
       <div className="bg-[var(--cp-surf)] p-8 rounded-lg w-full max-w-md border border-[var(--cp-border)]">
         <h1 className="font-display text-2xl text-[var(--cp-text)] mb-6 text-center">Register</h1>
 

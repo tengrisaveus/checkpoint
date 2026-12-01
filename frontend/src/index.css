@@ -13,11 +13,37 @@
   --cp-accent-2: #8b5cf6;
   --cp-success: #4ade80;
   --cp-star: #fbbf24;
+
+  /* Bento + liquid glass surfaces */
+  --cp-glass: rgba(30, 20, 48, 0.5);
+  --cp-glass-strong: rgba(30, 20, 48, 0.6);
+  --cp-hairline: rgba(236, 230, 245, 0.08);
+  --cp-hairline-2: rgba(236, 230, 245, 0.06);
+  --cp-caption: rgba(10, 6, 16, 0.55);
+  --cp-text-soft: #cfc6de;
+  --cp-accent-soft: #f27fd5;
 }
 
 html, body, #root {
   overflow-x: hidden;
   background: var(--cp-bg);
+}
+
+/* Page shell: two soft glows that sit behind the top of every page */
+#root {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 85% -90px, rgba(233, 78, 194, 0.2), transparent 60%) no-repeat,
+    radial-gradient(700px 400px at 0 280px, rgba(139, 92, 246, 0.16), transparent 60%) no-repeat,
+    var(--cp-bg);
+}
+@media (max-width: 767px) {
+  #root {
+    background:
+      radial-gradient(420px 300px at 100% 0, rgba(233, 78, 194, 0.22), transparent 60%) no-repeat,
+      radial-gradient(360px 300px at 0 210px, rgba(139, 92, 246, 0.16), transparent 60%) no-repeat,
+      var(--cp-bg);
+  }
 }
 
 body {
@@ -71,4 +97,187 @@ body {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/*
+ * Design-system "skins". They live in the components layer so any Tailwind
+ * utility (rounded-[22px], p-3, bg-…) can still override them per use.
+ */
+@layer components {
+  /* Display headings: Newsreader 400, tight leading */
+  .display {
+    font-family: 'Newsreader', ui-serif, Georgia, serif;
+    font-weight: 400;
+    line-height: 0.92;
+    letter-spacing: -0.025em;
+    font-optical-sizing: auto;
+  }
+
+  /* Bento tile — the core primitive */
+  .tile {
+    border-radius: 20px;
+    background: var(--cp-glass);
+    border: 1px solid var(--cp-hairline);
+  }
+  .tile-accent {
+    border-radius: 20px;
+    background: linear-gradient(160deg, rgba(233, 78, 194, 0.22), rgba(139, 92, 246, 0.18));
+    border: 1px solid rgba(233, 78, 194, 0.25);
+  }
+  .tile-link {
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+    cursor: pointer;
+  }
+  .tile-link:hover {
+    border-color: rgba(233, 78, 194, 0.3);
+  }
+  .tile-label {
+    font-size: 13px;
+    color: var(--cp-text-dim);
+  }
+  .tile-action {
+    font-size: 12px;
+    color: var(--cp-accent);
+    transition: color 0.2s ease;
+  }
+  .tile-action:hover {
+    color: var(--cp-accent-soft);
+  }
+  /* Rows inside tiles */
+  .tile-row {
+    border-top: 1px solid var(--cp-hairline-2);
+  }
+
+  /* Liquid glass: pills, nav, search */
+  .glass {
+    background: rgba(30, 20, 48, 0.55);
+    border: 1px solid var(--cp-hairline);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .glass-caption {
+    background: var(--cp-caption);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(236, 230, 245, 0.1);
+    border-radius: 14px;
+  }
+
+  /* Buttons */
+  .btn-primary,
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: filter 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+  }
+  .btn-primary {
+    background: var(--cp-accent);
+    color: #fff;
+  }
+  .btn-primary:hover {
+    filter: brightness(1.1);
+  }
+  .btn-secondary {
+    border: 1px solid rgba(236, 230, 245, 0.16);
+    background: var(--cp-glass);
+    color: var(--cp-text);
+  }
+  .btn-secondary:hover {
+    border-color: rgba(233, 78, 194, 0.4);
+  }
+  .btn-primary:disabled,
+  .btn-secondary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    filter: none;
+  }
+
+  /* Filter / status chips */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    background: var(--cp-glass);
+    color: var(--cp-text-dim);
+    border: 1px solid var(--cp-hairline);
+    transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .chip:hover {
+    color: var(--cp-text);
+    border-color: rgba(233, 78, 194, 0.3);
+  }
+  .chip[aria-pressed="true"] {
+    background: var(--cp-accent);
+    border-color: var(--cp-accent);
+    color: #fff;
+  }
+
+  /* Segmented control (nav pill, view switch) */
+  .segmented {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(30, 20, 48, 0.55);
+    border: 1px solid var(--cp-hairline);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .segmented > * {
+    border-radius: 999px;
+    color: var(--cp-text-dim);
+    transition: color 0.2s ease, background-color 0.2s ease;
+  }
+  .segmented > *:hover {
+    color: var(--cp-text);
+  }
+  .segmented > [aria-current="page"],
+  .segmented > [aria-pressed="true"] {
+    background: rgba(236, 230, 245, 0.1);
+    color: var(--cp-text);
+  }
+
+  /* Small glass badge on covers (status / rating) */
+  .cover-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 999px;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  .cover-shadow {
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Form fields in the glass style */
+  .field {
+    background: rgba(10, 6, 16, 0.35);
+    border: 1px solid rgba(236, 230, 245, 0.1);
+    border-radius: 12px;
+    color: var(--cp-text);
+    outline: none;
+    transition: border-color 0.2s ease;
+  }
+  .field::placeholder {
+    color: var(--cp-text-dimmer);
+  }
+  .field:focus {
+    border-color: rgba(233, 78, 194, 0.5);
+  }
 }

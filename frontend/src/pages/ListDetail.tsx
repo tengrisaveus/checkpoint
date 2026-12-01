@@ -118,14 +118,14 @@ export default function ListDetail() {
     }
   }
 
-  if (loading) return <div className="min-h-screen bg-[var(--cp-bg)] text-[var(--cp-text-dim)] p-8">Loading...</div>
+  if (loading) return <div className="min-h-screen text-[var(--cp-text-dim)] p-8">Loading...</div>
   if (!list) return null
 
   const items = list.items || []
   const itemCount = items.length
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)]">
+    <div className="min-h-screen">
       {success && <Toast message={success} type="success" onClose={() => setSuccess("")} />}
       {error && <Toast message={error} type="error" onClose={() => setError("")} />}
 

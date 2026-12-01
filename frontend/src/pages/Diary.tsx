@@ -2,23 +2,11 @@ import { useState, useEffect, useMemo } from "react"
 import { useNavigate } from "react-router-dom"
 import api from "../api"
 import type { DiaryEntry } from "../types"
-import { ListSkeleton } from "../components/Skeleton"
 import useTitle from "../hooks/useTitle"
 import DiaryEntryModal from "../components/DiaryEntryModal"
-
-const STATUS_COLORS: Record<string, string> = {
-  Completed: "#22c55e",
-  Playing: "#3b82f6",
-  "Want to Play": "#eab308",
-  Dropped: "#ef4444",
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  Playing: "Playing",
-  Completed: "Completed",
-  "Want to Play": "Backlog",
-  Dropped: "Dropped",
-}
+import Cover from "../components/Cover"
+import StatusChip from "../components/StatusChip"
+import { parseDay } from "../utils"
 
 type FilterMode = "all" | "rating" | "note"
 
@@ -34,15 +22,9 @@ function isoDayKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
-function parseDay(s: string): Date {
-  const day = s.split("T")[0]
-  const [y, m, d] = day.split("-").map(Number)
-  return new Date(y, m - 1, d)
-}
-
-function getCoverUrl(url: string | null) {
-  if (!url) return null
-  return url.startsWith("http") ? url : `https:${url}`
+function heatColor(count: number) {
+  if (count === 0) return "rgba(30,20,48,.7)"
+  return `rgba(233, 78, 194, ${0.18 + Math.min(count / 3, 1) * 0.62})`
 }
 
 export default function Diary() {
@@ -149,150 +131,156 @@ export default function Diary() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--cp-bg)] p-6 md:p-10">
-        <div className="max-w-[1100px] mx-auto space-y-4">
-          {Array.from({ length: 5 }).map((_, i) => <ListSkeleton key={i} />)}
-        </div>
+      <div className="min-h-screen max-w-[1280px] mx-auto px-[18px] md:px-8 pt-7 space-y-3">
+        <div className="h-20 w-64 bg-[var(--cp-glass)] rounded-2xl animate-pulse mb-6" />
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="h-28 bg-[var(--cp-glass)] rounded-[20px] animate-pulse" />
+        ))}
       </div>
     )
   }
 
-  const monthLabel = currentMonth.toLocaleDateString("en-US", {
-    month: "short",
-    year: "numeric",
-  })
+  const monthLabel = currentMonth.toLocaleDateString("en-US", { month: "short", year: "numeric" })
   const monthLongName = currentMonth.toLocaleDateString("en-US", { month: "long" })
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)]">
-      <div className="max-w-[1100px] mx-auto px-6 md:px-10 py-10">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8">
-          <div>
-            <div className="text-[12px] text-[var(--cp-text-dim)] mb-3">
-              Your diary · <span className="font-mono tabular-nums">{entries.length}</span> {entries.length === 1 ? "entry" : "entries"}
-            </div>
-            <h1 className="font-display text-3xl md:text-4xl tracking-tight text-[var(--cp-text)] leading-[1.05]">
-              Diary
+    <div className="min-h-screen">
+      <div className="max-w-[1280px] mx-auto">
+        {/* Header: title + stepper | heatmap */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch px-[18px] md:px-8 pt-3.5 md:pt-7 pb-5">
+          <div className="lg:col-span-5 flex flex-col justify-end gap-4">
+            <h1 className="display text-[64px] md:text-[96px] leading-[.9] tracking-[-.035em]">
+              Diary<em className="text-[var(--cp-accent)]">.</em>
             </h1>
-          </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center border border-[var(--cp-border)] rounded-sm overflow-hidden">
-              <button
-                onClick={prevMonth}
-                className="px-2.5 py-1.5 text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] hover:bg-[var(--cp-surf)] transition"
-                aria-label="Previous month"
-              >
-                ←
-              </button>
-              <span className="text-[13px] font-semibold text-[var(--cp-text)] px-3 py-1.5 min-w-[96px] text-center border-x border-[var(--cp-border)]">
-                {monthLabel}
-              </span>
-              <button
-                onClick={nextMonth}
-                className="px-2.5 py-1.5 text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] hover:bg-[var(--cp-surf)] transition"
-                aria-label="Next month"
-              >
-                →
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="glass flex items-center rounded-full backdrop-blur-none">
+                <button
+                  onClick={prevMonth}
+                  className="w-11 h-11 md:w-10 md:h-10 flex items-center justify-center rounded-full text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] transition"
+                  aria-label="Previous month"
+                >
+                  ←
+                </button>
+                <span className="px-2.5 text-[13px] font-semibold min-w-[80px] text-center">{monthLabel}</span>
+                <button
+                  onClick={nextMonth}
+                  className="w-11 h-11 md:w-10 md:h-10 flex items-center justify-center rounded-full text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] transition"
+                  aria-label="Next month"
+                >
+                  →
+                </button>
+              </div>
+              <button onClick={() => setModalOpen(true)} className="btn-primary h-11 md:h-10 px-[18px] text-[13px] font-semibold">
+                + New entry
               </button>
             </div>
-            <button
-              onClick={() => setModalOpen(true)}
-              className="text-[13px] font-semibold px-4 py-1.5 border border-[var(--cp-accent)]/50 text-[var(--cp-accent)] hover:bg-[var(--cp-accent)]/10 rounded-sm transition whitespace-nowrap"
-            >
-              + New entry
-            </button>
           </div>
-        </div>
 
-        {/* Heatmap */}
-        <div className="hidden md:flex items-end gap-[3px] mb-10">
-          {heatmap.map((week, wi) => (
-            <div key={wi} className="flex flex-col gap-[3px]">
-              {week.map((cell, di) => {
-                const intensity = cell.count === 0 ? 0 : Math.min(cell.count / 3, 1)
-                const bg = cell.count === 0
-                  ? "var(--cp-surf)"
-                  : `rgba(233, 78, 194, ${0.18 + intensity * 0.62})`
-                const label = cell.date.toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })
-                return (
-                  <div
-                    key={di}
-                    title={`${label} · ${cell.count} ${cell.count === 1 ? "entry" : "entries"}`}
-                    className="w-3 h-3 rounded-[2px]"
-                    style={{ backgroundColor: bg }}
-                  />
-                )
-              })}
+          <div className="hidden md:flex lg:col-span-7 tile px-5 py-[18px] flex-col gap-3">
+            <div className="flex justify-between text-[13px]">
+              <span className="text-[var(--cp-text-dim)]">Last 12 weeks</span>
+              <span className="font-mono text-[12px] text-[var(--cp-text-dimmer)]">
+                {monthEntries.length} {monthEntries.length === 1 ? "entry" : "entries"} in {monthLongName}
+              </span>
             </div>
-          ))}
+            <div className="flex gap-[5px]">
+              {heatmap.map((week, wi) => (
+                <div key={wi} className="flex-1 flex flex-col gap-[5px]">
+                  {week.map((cell) => (
+                    <div
+                      key={cell.key}
+                      title={`${cell.date.toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${cell.count} ${
+                        cell.count === 1 ? "entry" : "entries"
+                      }`}
+                      className="aspect-square rounded-[5px]"
+                      style={{ backgroundColor: heatColor(cell.count) }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-end gap-[5px] text-[11px] text-[var(--cp-text-dimmer)]">
+              Less
+              {[0, 1, 2, 3].map((c) => (
+                <span key={c} className="w-2.5 h-2.5 rounded-[3px]" style={{ background: heatColor(c) }} />
+              ))}
+              More
+            </div>
+          </div>
         </div>
 
         {/* Filter chips */}
         {monthEntries.length > 0 && (
-          <div className="flex items-center gap-2 mb-8 flex-wrap">
-            <FilterChip active={filter === "all"} onClick={() => setFilter("all")} label="All" count={filterCounts.all} />
-            <FilterChip active={filter === "rating"} onClick={() => setFilter("rating")} label="With rating" count={filterCounts.rating} />
-            <FilterChip active={filter === "note"} onClick={() => setFilter("note")} label="With note" count={filterCounts.note} />
+          <div className="flex gap-2 overflow-x-auto no-scrollbar px-[18px] md:px-8 pt-1.5 pb-6">
+            {(
+              [
+                ["all", "All"],
+                ["rating", "With rating"],
+                ["note", "With note"],
+              ] as const
+            ).map(([key, label]) => (
+              <button key={key} onClick={() => setFilter(key)} aria-pressed={filter === key} className="chip">
+                {label} · {filterCounts[key]}
+              </button>
+            ))}
           </div>
         )}
 
-        {/* Empty state */}
-        {byDay.length === 0 ? (
-          <div className="border border-dashed border-[var(--cp-border)] rounded-lg py-16 text-center">
-            <p className="text-[13px] text-[var(--cp-text-dim)]">
-              {monthEntries.length === 0
-                ? `Nothing in ${monthLongName}.`
-                : "No entries match this filter."}
-            </p>
-            <button
-              onClick={() => setModalOpen(true)}
-              className="mt-3 inline-block text-[13px] font-medium text-[var(--cp-accent)] hover:brightness-110 transition"
-            >
-              Log a session →
-            </button>
-          </div>
-        ) : (
-          <div>
-            {byDay.map(([dayKey, dayEntries]) => {
-              const date = parseDay(dayKey)
-              return (
-                <div key={dayKey} className="grid md:grid-cols-[120px_1fr] gap-4 md:gap-8 mb-10 last:mb-0">
-                  <div className="md:sticky md:top-4 md:self-start">
-                    <div className="hidden md:block">
-                      <div className="text-[13px] text-[var(--cp-text-dim)] font-medium uppercase tracking-[.04em] mb-1">
-                        {date.toLocaleDateString("en-US", { weekday: "short" })}
+        <div className="px-3.5 md:px-8 pb-10">
+          {byDay.length === 0 ? (
+            <div className="rounded-[20px] border border-dashed border-[rgba(236,230,245,.12)] py-16 text-center">
+              <p className="text-[13px] text-[var(--cp-text-dim)]">
+                {monthEntries.length === 0 ? `Nothing in ${monthLongName}.` : "No entries match this filter."}
+              </p>
+              <button
+                onClick={() => setModalOpen(true)}
+                className="mt-3 inline-block text-[13px] font-medium text-[var(--cp-accent)] hover:text-[var(--cp-accent-soft)] transition"
+              >
+                Log a session →
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-6 md:gap-3">
+              {byDay.map(([dayKey, dayEntries]) => {
+                const date = parseDay(dayKey)
+                return (
+                  <div key={dayKey} className="grid md:grid-cols-[120px_minmax(0,1fr)] gap-2.5 md:gap-6 items-start">
+                    <div className="md:sticky md:top-4 md:pt-2 px-1 md:px-0">
+                      <div className="hidden md:flex flex-col gap-0.5">
+                        <span className="text-[12px] font-semibold uppercase tracking-[.04em] text-[var(--cp-text-dim)]">
+                          {date.toLocaleDateString("en-US", { weekday: "short" })}
+                        </span>
+                        <span className="display text-[64px] leading-[.9]">{date.getDate()}</span>
+                        <span className="text-[12px] text-[var(--cp-text-dimmer)]">
+                          {date.toLocaleDateString("en-US", { month: "short" })} ·{" "}
+                          <span className="font-mono">{date.getFullYear()}</span>
+                        </span>
                       </div>
-                      <div className="font-display text-[56px] leading-none text-[var(--cp-text)]">
-                        {date.getDate()}
-                      </div>
-                      <div className="text-[12px] text-[var(--cp-text-dim)] mt-1">
-                        {date.toLocaleDateString("en-US", { month: "long" })} · <span className="font-mono tabular-nums">{date.getFullYear()}</span>
-                      </div>
+                      <h3 className="md:hidden flex items-baseline gap-2">
+                        <span className="display text-[40px] leading-none">{date.getDate()}</span>
+                        <span className="text-[12px] font-semibold uppercase tracking-[.04em] text-[var(--cp-text-dim)]">
+                          {date.toLocaleDateString("en-US", { weekday: "short", month: "short" })}
+                        </span>
+                      </h3>
                     </div>
-                    <h3 className="md:hidden font-display text-2xl tracking-tight text-[var(--cp-text)]">
-                      {date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
-                    </h3>
-                  </div>
 
-                  <div className="flex flex-col gap-3">
-                    {dayEntries.map((entry) => (
-                      <EntryCard
-                        key={entry.id}
-                        entry={entry}
-                        onDelete={handleDelete}
-                        onNavigate={(gid) => navigate(`/game/${gid}`)}
-                      />
-                    ))}
+                    <div className="flex flex-col gap-3">
+                      {dayEntries.map((entry) => (
+                        <EntryCard
+                          key={entry.id}
+                          entry={entry}
+                          onDelete={handleDelete}
+                          onNavigate={(gid) => navigate(`/game/${gid}`)}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
+                )
+              })}
+            </div>
+          )}
+        </div>
+
         {modalOpen && (
           <DiaryEntryModal
             onClose={() => setModalOpen(false)}
@@ -307,31 +295,6 @@ export default function Diary() {
   )
 }
 
-function FilterChip({
-  active,
-  onClick,
-  label,
-  count,
-}: {
-  active: boolean
-  onClick: () => void
-  label: string
-  count: number
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`px-3 py-1.5 rounded-sm text-[12px] uppercase tracking-[.04em] font-semibold transition flex items-center gap-2 ${
-        active
-          ? "bg-[var(--cp-accent)] text-white"
-          : "text-[var(--cp-text-dim)] border border-[var(--cp-border)] hover:border-[var(--cp-accent)]/50 hover:text-[var(--cp-text)]"
-      }`}
-    >
-      {label} · {count}
-    </button>
-  )
-}
-
 function EntryCard({
   entry,
   onDelete,
@@ -341,63 +304,33 @@ function EntryCard({
   onDelete: (id: number) => void
   onNavigate: (gameId: number) => void
 }) {
-  const cover = getCoverUrl(entry.game_cover_url)
-  const color = STATUS_COLORS[entry.status]
-  const label = STATUS_LABEL[entry.status] || entry.status
-
   return (
-    <div className="group relative flex gap-4 p-4 bg-[var(--cp-surf)] border border-[var(--cp-border)] rounded-lg hover:border-[var(--cp-accent)]/30 transition">
-      <div
-        onClick={() => onNavigate(entry.game_id)}
-        className="cursor-pointer shrink-0"
-      >
-        {cover ? (
-          <img
-            src={cover}
-            alt={entry.game_name}
-            className="w-14 md:w-16 aspect-[3/4] object-cover rounded-md"
-          />
-        ) : (
-          <div className="w-14 md:w-16 aspect-[3/4] bg-[var(--cp-surf-2)] rounded-md flex items-center justify-center p-1 font-display italic text-[11px] text-[var(--cp-text-dimmer)] text-center">
-            {entry.game_name}
-          </div>
-        )}
-      </div>
+    <div className="group relative flex gap-3.5 md:gap-[18px] p-3.5 md:p-4 tile hover:border-[rgba(233,78,194,.3)] transition">
+      <button onClick={() => onNavigate(entry.game_id)} className="shrink-0" aria-label={entry.game_name}>
+        <Cover
+          url={entry.game_cover_url}
+          name={entry.game_name}
+          seed={entry.game_id}
+          className="w-14 md:w-16 rounded-[10px]"
+          labelClassName="text-[10px]"
+        />
+      </button>
 
-      <div className="flex-1 min-w-0 pr-8">
+      <div className="flex-1 min-w-0 flex flex-col gap-2 pr-8">
         <h3
           onClick={() => onNavigate(entry.game_id)}
-          className="font-display text-xl tracking-tight text-[var(--cp-text)] cursor-pointer hover:text-[var(--cp-accent)] transition leading-tight"
+          className="font-display font-normal text-[21px] md:text-[26px] leading-[1.1] tracking-[-.01em] cursor-pointer hover:text-[var(--cp-accent)] transition"
         >
           {entry.game_name}
         </h3>
-
-        <div className="flex gap-2.5 items-center mt-1.5 flex-wrap">
-          {color && (
-            <span
-              className="inline-flex items-center gap-1.5 px-2 py-[2px] rounded-[3px] border uppercase tracking-[.06em] text-[12px] font-semibold"
-              style={{
-                background: `${color}1a`,
-                borderColor: `${color}40`,
-                color,
-              }}
-            >
-              <span
-                className="inline-block w-1.5 h-1.5 rounded-full"
-                style={{ background: color }}
-              />
-              {label}
-            </span>
-          )}
+        <div className="flex gap-2.5 items-center flex-wrap">
+          <StatusChip status={entry.status} />
           {entry.rating != null && (
-            <span className="font-mono tabular-nums text-[13px] text-[#fbbf24]">
-              ★ {entry.rating}/10
-            </span>
+            <span className="font-mono text-[13px] text-[var(--cp-star)]">★ {entry.rating}/10</span>
           )}
         </div>
-
         {entry.note?.trim() && (
-          <p className="font-display italic text-[15px] text-[var(--cp-text-dim)] mt-2 leading-relaxed line-clamp-3">
+          <p className="font-display italic text-[15px] md:text-[16px] leading-[1.55] text-[var(--cp-text-soft)] max-w-[64ch] line-clamp-3">
             {entry.note}
           </p>
         )}
@@ -408,7 +341,7 @@ function EntryCard({
           e.stopPropagation()
           onDelete(entry.id)
         }}
-        className="absolute top-3 right-3 w-7 h-7 rounded-full flex items-center justify-center text-[var(--cp-text-dimmer)] hover:text-[var(--cp-accent)] hover:bg-[var(--cp-bg)] opacity-50 hover:opacity-100 md:opacity-0 md:group-hover:opacity-100 transition text-xs"
+        className="absolute top-3 right-3 w-7 h-7 rounded-full flex items-center justify-center text-[var(--cp-text-dimmer)] hover:text-[var(--cp-accent)] hover:bg-[rgba(10,6,16,.6)] opacity-50 hover:opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition text-xs"
         aria-label="Delete entry"
       >
         ✕

@@ -6,7 +6,7 @@ export default function NotFound() {
   const navigate = useNavigate()
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)] flex flex-col items-center justify-center p-8">
+    <div className="min-h-screen flex flex-col items-center justify-center p-8">
       <p className="text-[var(--cp-text-dim)] text-[12px] uppercase tracking-[.04em] font-semibold mb-4">Error 404</p>
       <p className="font-display text-6xl md:text-8xl text-[var(--cp-text)] mb-4">
         Not <em className="italic text-[var(--cp-accent)]">found</em>.

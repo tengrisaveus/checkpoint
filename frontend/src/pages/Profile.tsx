@@ -5,7 +5,10 @@ import { useAuth } from "../AuthContext"
 import type { LibraryEntry, DiaryEntry } from "../types"
 import FavoritePicker from "../components/FavoritePicker"
 import Toast from "../components/Toast"
+import Cover from "../components/Cover"
+import { Donut, StatusSegments } from "../components/Stats"
 import useTitle from "../hooks/useTitle"
+import { shortDate, starString, STATUS_COLORS, statusColor } from "../utils"
 
 interface LibraryEntryWithGame extends LibraryEntry {
   game_name: string
@@ -23,25 +26,18 @@ interface StatsData {
   top_genres: { name: string; count: number }[]
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  Completed: "#22c55e",
-  Playing: "#3b82f6",
-  "Want to Play": "#eab308",
-  Dropped: "#ef4444",
-}
+const BREAKDOWN_ORDER = ["Completed", "Playing", "Want to Play", "Dropped"]
 
 function monthsBetween(iso: string) {
   const then = new Date(iso)
   const now = new Date()
-  return (
-    (now.getFullYear() - then.getFullYear()) * 12 +
-    (now.getMonth() - then.getMonth())
-  )
+  return (now.getFullYear() - then.getFullYear()) * 12 + (now.getMonth() - then.getMonth())
 }
 
-function formatActivityDate(iso: string) {
-  const d = new Date(iso)
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+function activityNote(e: DiaryEntry) {
+  if (e.note?.trim()) return `"${e.note}"`
+  if (e.rating) return `Rated ${starString(e.rating)}`
+  return e.status
 }
 
 export default function Profile() {
@@ -58,12 +54,7 @@ export default function Profile() {
   const [error, setError] = useState("")
 
   useEffect(() => {
-    Promise.all([
-      api.get("/library"),
-      api.get("/library/favorites"),
-      api.get("/library/stats"),
-      api.get("/diary/"),
-    ])
+    Promise.all([api.get("/library"), api.get("/library/favorites"), api.get("/library/stats"), api.get("/diary/")])
       .then(([libRes, favRes, statsRes, diaryRes]) => {
         setLibrary(libRes.data)
         setFavorites(favRes.data)
@@ -73,11 +64,6 @@ export default function Profile() {
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
-
-  const getCoverUrl = (url: string | null) => {
-    if (!url) return null
-    return url.startsWith("http") ? url : `https:${url}`
-  }
 
   const handleAddFavorite = async (gameId: number) => {
     const newFavIds = [...favorites.map((f) => f.game_id), gameId]
@@ -93,9 +79,7 @@ export default function Profile() {
   }
 
   const handleRemoveFavorite = async (gameId: number) => {
-    const newFavIds = favorites
-      .filter((f) => f.game_id !== gameId)
-      .map((f) => f.game_id)
+    const newFavIds = favorites.filter((f) => f.game_id !== gameId).map((f) => f.game_id)
     try {
       await api.put("/library/favorites", newFavIds)
       setFavorites(favorites.filter((f) => f.game_id !== gameId))
@@ -105,312 +89,262 @@ export default function Profile() {
     }
   }
 
-  if (loading)
-    return (
-      <div className="min-h-screen bg-[var(--cp-bg)] text-[var(--cp-text-dim)] p-8">
-        Loading...
-      </div>
-    )
+  const openPicker = () => {
+    if (favorites.length >= 4) {
+      setError("Four is the limit — remove one first")
+      return
+    }
+    setPickerOpen(true)
+  }
 
-  const slots = [0, 1, 2, 3]
-  const completionDash = stats
-    ? 163.36 - (163.36 * stats.completion_ratio) / 100
-    : 163.36
+  const shareProfile = () => {
+    const url = `${window.location.origin}/u/${user?.username}`
+    navigator.clipboard.writeText(url)
+    setSuccess("Profile link copied!")
+  }
+
+  if (loading) return <div className="min-h-screen text-[var(--cp-text-dim)] p-8">Loading...</div>
 
   const joinedIso = user?.created_at || ""
   const joinedLabel = joinedIso
-    ? new Date(joinedIso).toLocaleDateString("en-US", {
-        month: "long",
-        year: "numeric",
-      })
+    ? new Date(joinedIso).toLocaleDateString("en-US", { month: "long", year: "numeric" })
     : ""
   const monthsMember = joinedIso ? monthsBetween(joinedIso) : 0
-
-  const sidebarStats: [string, string | number][] = [
-    ["Games", stats?.total_games ?? 0],
-    ["Completed", stats?.by_status["Completed"] ?? 0],
-    ["Playing", stats?.by_status["Playing"] ?? 0],
-    ["Backlog", stats?.by_status["Want to Play"] ?? 0],
-    ["Avg rating", stats?.average_rating ? `★ ${stats.average_rating}` : "—"],
-    ["Diary", diary.length],
-  ]
-
+  const total = stats?.total_games ?? 0
+  const completed = stats?.by_status["Completed"] ?? 0
   const recentActivity = diary.slice(0, 6)
+  const maxGenre = stats?.top_genres[0]?.count || 1
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)]">
-      {success && (
-        <Toast
-          message={success}
-          type="success"
-          onClose={() => setSuccess("")}
-        />
-      )}
-      {error && (
-        <Toast message={error} type="error" onClose={() => setError("")} />
-      )}
+    <div className="min-h-screen">
+      {success && <Toast message={success} type="success" onClose={() => setSuccess("")} />}
+      {error && <Toast message={error} type="error" onClose={() => setError("")} />}
 
-      <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 md:py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-0 lg:gap-0">
-          {/* LEFT SIDEBAR */}
-          <aside className="lg:pr-8 lg:border-r lg:border-[var(--cp-border)] lg:sticky lg:top-8 self-start">
-            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[var(--cp-accent)] to-[var(--cp-accent-2)] flex items-center justify-center font-display text-5xl text-white mb-4">
+      <div className="max-w-[1280px] mx-auto">
+        {/* Identity header */}
+        <div className="flex flex-col md:flex-row items-center md:items-end md:justify-between gap-6 px-[18px] md:px-8 pt-[18px] md:pt-8 pb-1.5 md:pb-2">
+          <div className="flex flex-col md:flex-row items-center md:items-end gap-2.5 md:gap-6 text-center md:text-left">
+            <div
+              className="w-[88px] h-[88px] md:w-[120px] md:h-[120px] rounded-full flex items-center justify-center display text-[48px] md:text-[64px] text-white shrink-0 shadow-[0_16px_40px_rgba(233,78,194,.3)] md:shadow-[0_20px_50px_rgba(233,78,194,.3)]"
+              style={{ background: "linear-gradient(160deg,#e94ec2,#8b5cf6)", lineHeight: 1 }}
+            >
               {user?.username?.[0]?.toLowerCase()}
             </div>
-            <h1 className="font-display text-3xl leading-none text-[var(--cp-text)]">
-              {user?.username}
-            </h1>
-            <p className="text-[13px] text-[var(--cp-text-dim)] mt-1">
-              @{user?.username?.toLowerCase()}
-            </p>
-
-            <div className="mt-5 pt-4 border-t border-[var(--cp-border)]">
-              {sidebarStats.map(([k, v]) => (
-                <div
-                  key={k}
-                  className="flex justify-between items-center py-[7px] border-b border-dashed border-[var(--cp-border)] last:border-b-0"
-                >
-                  <span className="text-[13px] text-[var(--cp-text-dim)]">
-                    {k}
-                  </span>
-                  <span className="font-mono text-[12px] text-[var(--cp-text)]">
-                    {v}
-                  </span>
-                </div>
-              ))}
+            <div className="flex flex-col gap-2 md:pb-1.5 min-w-0">
+              <h1 className="display text-[48px] md:text-[76px] leading-[.9] break-words">
+                {user?.username}
+                <em className="text-[var(--cp-accent)]">.</em>
+              </h1>
+              <span className="text-[12px] md:text-[13px] text-[var(--cp-text-dim)]">
+                @{user?.username?.toLowerCase()}
+                {joinedLabel && ` · Joined ${joinedLabel}`}
+                {monthsMember > 0 && <span className="hidden md:inline"> · {monthsMember} months</span>}
+              </span>
             </div>
+          </div>
+          <div className="flex gap-2 md:gap-2.5 md:pb-2.5">
+            <button onClick={shareProfile} className="btn-secondary h-11 md:h-auto px-[18px] md:px-4 md:py-2.5 text-[13px] font-normal">
+              Share profile
+            </button>
+            <button onClick={openPicker} className="btn-primary h-11 md:h-auto px-[18px] md:px-4 md:py-2.5 text-[13px]">
+              Edit favorites
+            </button>
+          </div>
+        </div>
 
-            {joinedIso && (
-              <div className="mt-5">
-                <p className="text-[13px] text-[var(--cp-text-dim)] font-medium mb-1">
-                  Joined
-                </p>
-                <p className="text-[13px] text-[var(--cp-text-dim)]">
-                  {joinedLabel}
-                  {monthsMember > 0 && ` · ${monthsMember} months`}
-                </p>
-              </div>
-            )}
-
-            <div className="mt-6 mb-8 lg:mb-0">
-              <button
-                onClick={() => {
-                  const url = `${window.location.origin}/u/${user?.username}`
-                  navigator.clipboard.writeText(url)
-                  setSuccess("Profile link copied!")
-                }}
-                className="w-full py-2 rounded-sm border border-[var(--cp-border)] text-[var(--cp-text-dim)] text-[11px] hover:border-[var(--cp-accent)]/50 hover:text-[var(--cp-accent)] transition"
-              >
-                Share profile
-              </button>
+        {/* Bento */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 md:gap-3.5 px-3.5 md:px-8 pt-4 md:pt-6 pb-8">
+          {/* Four favorites */}
+          <div className="lg:col-span-8 tile p-3.5 md:p-[18px] flex flex-col gap-2.5 md:gap-3.5">
+            <div className="flex justify-between text-[13px]">
+              <span className="text-[var(--cp-text-dim)]">Four favorites</span>
+              <span className="hidden md:inline text-[var(--cp-text-dimmer)]">All-time</span>
             </div>
-          </aside>
-
-          {/* RIGHT MAIN */}
-          <main className="lg:pl-9">
-            {/* Favorites */}
-            <p className="text-[13px] text-[var(--cp-text-dim)] font-medium mb-3">
-              Four favorites
-            </p>
-            <div className="grid grid-cols-4 gap-2.5 mb-8">
-              {slots.map((i) => {
+            <div className="grid grid-cols-4 gap-2 md:gap-3">
+              {[0, 1, 2, 3].map((i) => {
                 const fav = favorites[i]
-                if (fav) {
+                if (!fav) {
                   return (
-                    <div key={fav.game_id} className="relative group">
-                      <div
-                        onClick={() => navigate(`/game/${fav.game_id}`)}
-                        className="cursor-pointer"
-                      >
-                        {getCoverUrl(fav.game_cover_url) ? (
-                          <img
-                            src={getCoverUrl(fav.game_cover_url)!}
-                            alt={fav.game_name}
-                            className="w-full aspect-[3/4] object-cover rounded-md cover-hover"
-                          />
-                        ) : (
-                          <div className="w-full aspect-[3/4] bg-[var(--cp-surf-2)] rounded-md flex items-center justify-center text-[var(--cp-text-dimmer)] text-sm cover-placeholder p-2 text-center">
-                            {fav.game_name}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => handleRemoveFavorite(fav.game_id)}
-                        className="absolute top-2 right-2 bg-black/60 text-[var(--cp-accent)] rounded-full w-7 h-7 flex items-center justify-center opacity-0 group-hover:opacity-100 transition text-sm"
-                        aria-label="Remove favorite"
-                      >
-                        ✕
-                      </button>
-                    </div>
+                    <button
+                      key={`empty-${i}`}
+                      onClick={openPicker}
+                      className="aspect-[3/4] rounded-[10px] md:rounded-[14px] border-2 border-dashed border-[var(--cp-border)] flex items-center justify-center text-2xl text-[var(--cp-text-dimmer)] hover:border-[var(--cp-accent)] hover:text-[var(--cp-accent)] transition"
+                      aria-label="Add favorite"
+                    >
+                      +
+                    </button>
                   )
                 }
                 return (
-                  <button
-                    key={`empty-${i}`}
-                    onClick={() => setPickerOpen(true)}
-                    className="w-full aspect-[3/4] bg-[var(--cp-surf)] rounded-md border-2 border-dashed border-[var(--cp-border)] flex items-center justify-center text-[var(--cp-text-dimmer)] hover:border-[var(--cp-accent)] hover:text-[var(--cp-accent)] transition text-2xl"
-                    aria-label="Add favorite"
-                  >
-                    +
-                  </button>
+                  <div key={fav.game_id} className="relative group">
+                    <button onClick={() => navigate(`/game/${fav.game_id}`)} className="block w-full">
+                      <Cover
+                        url={fav.game_cover_url}
+                        name={fav.game_name}
+                        seed={fav.game_id}
+                        hover
+                        label={false}
+                        className="w-full rounded-[10px] md:rounded-[14px] border border-[var(--cp-hairline)]"
+                      >
+                        <span className="hidden md:block absolute top-2.5 left-3 font-mono font-medium text-[11px] text-[rgba(236,230,245,.75)] [text-shadow:0_1px_4px_rgba(0,0,0,.6)]">
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                        <span className="absolute left-1.5 right-1.5 bottom-1.5 md:left-2 md:right-2 md:bottom-2 glass-caption rounded-[8px] md:rounded-[10px] px-1.5 py-1 md:px-2.5 md:py-2 text-[10px] md:text-[12px] font-medium truncate text-left">
+                          {fav.game_name}
+                        </span>
+                      </Cover>
+                    </button>
+                    <button
+                      onClick={() => handleRemoveFavorite(fav.game_id)}
+                      className="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center text-sm text-[var(--cp-accent)] bg-black/60 backdrop-blur-sm opacity-0 group-hover:opacity-100 focus:opacity-100 transition"
+                      aria-label="Remove favorite"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 )
               })}
             </div>
+          </div>
 
-            {/* Progress */}
-            {stats && stats.total_games > 0 && (
-              <>
-                <p className="text-[13px] text-[var(--cp-text-dim)] font-medium mb-3">
-                  Progress
-                </p>
-                <div className="bg-[var(--cp-surf)] border border-[var(--cp-border)] rounded-xl p-4 mb-8">
-                  <div className="flex items-center gap-5 pb-4 mb-4 border-b border-[var(--cp-border)]">
-                    <div className="relative w-[60px] h-[60px] shrink-0">
-                      <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
-                        <circle
-                          cx="32"
-                          cy="32"
-                          r="26"
-                          fill="none"
-                          stroke="var(--cp-surf-2)"
-                          strokeWidth="6"
-                        />
-                        <circle
-                          cx="32"
-                          cy="32"
-                          r="26"
-                          fill="none"
-                          stroke="#22c55e"
-                          strokeWidth="6"
-                          strokeDasharray="163.36"
-                          strokeDashoffset={completionDash}
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <div className="absolute inset-0 flex items-center justify-center font-mono text-[13px] text-[var(--cp-text)]">
-                        {stats.completion_ratio}%
-                      </div>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-[13px] text-[var(--cp-text)] font-medium">
-                        Completion rate
-                      </div>
-                      <div className="text-[11px] text-[var(--cp-text-dim)] mt-0.5">
-                        {stats.by_status["Completed"] || 0} of{" "}
-                        {stats.total_games} games
-                      </div>
-                    </div>
+          {stats && total > 0 ? (
+            <>
+              {/* Completion · avg · diary */}
+              <div className="lg:col-span-4 grid grid-cols-[1.3fr_1fr_1fr] lg:grid-cols-2 gap-2.5 md:gap-3.5">
+                <div className="lg:col-span-2 tile-accent rounded-[18px] md:rounded-[20px] p-3 md:p-[18px] flex items-center gap-2.5 md:gap-[18px]">
+                  <div className="md:hidden">
+                    <Donut percent={stats.completion_ratio} size={52} ring={6} textClassName="text-[11px]" />
                   </div>
+                  <div className="hidden md:block">
+                    <Donut percent={stats.completion_ratio} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="hidden md:block font-display text-[22px] leading-[1.1]">Completion rate</span>
+                    <span className="text-[11px] md:text-[12px] leading-[1.3]">
+                      {completed} of {total}
+                      <span className="md:hidden">
+                        <br />
+                        completed
+                      </span>
+                      <span className="hidden md:inline"> games</span>
+                    </span>
+                  </div>
+                </div>
+                <div className="tile rounded-[18px] md:rounded-[20px] p-3 md:p-4 flex flex-col justify-between gap-1 md:gap-2.5">
+                  <span className="text-[11px] md:text-[12px] text-[var(--cp-text-dim)]">Avg rating</span>
+                  <span className="font-display text-[28px] md:text-[40px] leading-none text-[var(--cp-star)]">
+                    {stats.average_rating ?? "—"}
+                  </span>
+                </div>
+                <div className="tile rounded-[18px] md:rounded-[20px] p-3 md:p-4 flex flex-col justify-between gap-1 md:gap-2.5">
+                  <span className="text-[11px] md:text-[12px] text-[var(--cp-text-dim)]">Diary</span>
+                  <span className="font-display text-[28px] md:text-[40px] leading-none">{diary.length}</span>
+                </div>
+              </div>
 
-                  {Object.entries(stats.by_status).map(([status, count]) => {
-                    const color = STATUS_COLORS[status] || "#6b7280"
-                    return (
-                      <div
-                        key={status}
-                        className="flex items-center gap-2.5 mb-[7px] last:mb-0"
+              {/* Library breakdown */}
+              <div className="lg:col-span-4 tile px-4 py-3.5 md:p-[18px] flex flex-col gap-2.5 md:gap-3.5">
+                <span className="text-[13px] text-[var(--cp-text-dim)]">Library · {total} games</span>
+                <StatusSegments byStatus={stats.by_status} total={total} />
+                <div className="grid grid-cols-2 gap-x-3.5 gap-y-1.5 md:hidden">
+                  {BREAKDOWN_ORDER.map((s) => (
+                    <div key={s} className="flex items-center gap-2 text-[12px]">
+                      <span className="status-dot" style={{ background: STATUS_COLORS[s] }} />
+                      <span className="flex-1 text-[var(--cp-text-dim)]">{s}</span>
+                      <span className="font-mono">{stats.by_status[s] || 0}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:flex flex-col gap-0.5">
+                  {BREAKDOWN_ORDER.map((s) => (
+                    <div key={s} className="tile-row flex items-center gap-2.5 py-[7px]">
+                      <span className="status-dot" style={{ background: STATUS_COLORS[s] }} />
+                      <span className="flex-1 text-[13px] text-[var(--cp-text-dim)]">{s}</span>
+                      <span className="font-mono text-[12px]">{stats.by_status[s] || 0}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Recent activity */}
+              {recentActivity.length > 0 && (
+                <div className="lg:col-span-5 tile px-4 py-3.5 md:p-[18px] flex flex-col">
+                  <div className="flex justify-between text-[13px] mb-1 md:mb-1.5">
+                    <span className="text-[var(--cp-text-dim)]">Recent activity</span>
+                    <button onClick={() => navigate("/diary")} className="tile-action">
+                      Diary →
+                    </button>
+                  </div>
+                  {recentActivity.map((e) => (
+                    <button
+                      key={e.id}
+                      onClick={() => navigate(`/game/${e.game_id}`)}
+                      className="tile-row group grid grid-cols-[24px_1fr_auto] md:grid-cols-[48px_26px_1fr_auto] gap-2.5 items-center py-[9px] md:py-2 min-h-11 md:min-h-0 text-left"
+                    >
+                      <span className="hidden md:block font-mono text-[12px] text-[var(--cp-text-dim)]">
+                        {shortDate(e.played_at)}
+                      </span>
+                      <Cover url={e.game_cover_url} name={e.game_name} seed={e.game_id} label={false} className="w-6 rounded-[4px]" />
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium truncate group-hover:text-[var(--cp-accent)] transition">
+                          {e.game_name}
+                        </div>
+                        <div className="text-[11px] text-[var(--cp-text-dim)] truncate">
+                          <span className="md:hidden">{shortDate(e.played_at)} · </span>
+                          {activityNote(e)}
+                        </div>
+                      </div>
+                      <span
+                        className="hidden md:inline text-[10.5px] tracking-[.04em] uppercase font-semibold"
+                        style={{ color: statusColor(e.status) }}
                       >
-                        <span
-                          className="status-dot"
-                          style={{ backgroundColor: color }}
+                        {e.status}
+                      </span>
+                      <span className="md:hidden w-2 h-2 rounded-full" style={{ background: statusColor(e.status) }} />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Top genres */}
+              {stats.top_genres.length > 0 && (
+                <div
+                  className={`${recentActivity.length > 0 ? "lg:col-span-3" : "lg:col-span-8"} tile p-4 md:p-[18px] flex flex-col gap-3.5`}
+                >
+                  <span className="text-[13px] text-[var(--cp-text-dim)]">Top genres</span>
+                  {stats.top_genres.slice(0, 4).map((g) => (
+                    <div key={g.name} className="flex flex-col gap-1.5">
+                      <div className="flex justify-between gap-3 text-[13px]">
+                        <span className="truncate">{g.name}</span>
+                        <span className="font-mono text-[12px] text-[var(--cp-text-dim)]">{g.count}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-[rgba(10,6,16,.6)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${(g.count / maxGenre) * 100}%`,
+                            background: "linear-gradient(90deg,#8b5cf6,#e94ec2)",
+                          }}
                         />
-                        <span className="text-[11px] text-[var(--cp-text-dim)] w-20">
-                          {status}
-                        </span>
-                        <div className="flex-1 h-[3px] bg-[var(--cp-bg)] rounded-sm overflow-hidden">
-                          <div
-                            className="h-full rounded-sm"
-                            style={{
-                              width: `${
-                                (count / stats.total_games) * 100
-                              }%`,
-                              backgroundColor: color,
-                            }}
-                          />
-                        </div>
-                        <span className="font-mono text-[12px] text-[var(--cp-text-dim)] w-6 text-right">
-                          {count}
-                        </span>
                       </div>
-                    )
-                  })}
+                    </div>
+                  ))}
                 </div>
-              </>
-            )}
-
-            {/* Recent activity */}
-            {recentActivity.length > 0 && (
-              <>
-                <p className="text-[13px] text-[var(--cp-text-dim)] font-medium mb-3">
-                  Recent activity
-                </p>
-                <div className="bg-[var(--cp-surf)] border border-[var(--cp-border)] rounded-xl p-2 mb-8">
-                  {recentActivity.map((e, i) => {
-                    const isLast = i === recentActivity.length - 1
-                    const statusColor = STATUS_COLORS[e.status]
-                    const note =
-                      e.note?.trim()
-                        ? `"${e.note}"`
-                        : e.rating
-                          ? `Rated ${"★".repeat(Math.round(e.rating / 2))}`
-                          : e.status
-                    const cover = getCoverUrl(e.game_cover_url)
-                    return (
-                      <div
-                        key={e.id}
-                        onClick={() => navigate(`/game/${e.game_id}`)}
-                        className={`grid grid-cols-[44px_32px_1fr_auto] gap-2.5 items-center px-2 py-2.5 cursor-pointer hover:bg-[var(--cp-surf-2)]/40 rounded-md transition ${
-                          isLast
-                            ? ""
-                            : "border-b border-dashed border-[var(--cp-border)]"
-                        }`}
-                      >
-                        <div className="font-mono text-[12px] text-[var(--cp-text-dim)]">
-                          {formatActivityDate(e.played_at)}
-                        </div>
-                        {cover ? (
-                          <img
-                            src={cover}
-                            alt=""
-                            className="w-6 h-8 object-cover rounded-sm"
-                          />
-                        ) : (
-                          <div className="w-6 h-8 rounded-sm bg-[var(--cp-surf-2)]" />
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-[12px] text-[var(--cp-text)] font-medium truncate">
-                            {e.game_name}
-                          </div>
-                          <div className="text-[11px] text-[var(--cp-text-dim)] mt-0.5 truncate">
-                            {note}
-                          </div>
-                        </div>
-                        {statusColor && (
-                          <span
-                            className="text-[11px] tracking-[.04em] uppercase font-semibold"
-                            style={{ color: statusColor }}
-                          >
-                            {e.status}
-                          </span>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
-            )}
-
-            {stats && stats.total_games === 0 && (
-              <p className="text-[var(--cp-text-dim)] text-center font-display text-xl italic mt-12">
-                No games in library yet.
-                <span
+              )}
+            </>
+          ) : (
+            stats && (
+              <div className="lg:col-span-4 tile p-6 flex flex-col justify-center gap-3">
+                <p className="font-display italic text-[22px] text-[var(--cp-text-dim)]">No games in library yet.</p>
+                <button
                   onClick={() => navigate("/search")}
-                  className="text-[var(--cp-accent)] cursor-pointer hover:brightness-110 transition not-italic text-base ml-2"
+                  className="self-start text-[13px] text-[var(--cp-accent)] hover:text-[var(--cp-accent-soft)] transition"
                 >
                   Search for games →
-                </span>
-              </p>
-            )}
-          </main>
+                </button>
+              </div>
+            )
+          )}
         </div>
       </div>
 

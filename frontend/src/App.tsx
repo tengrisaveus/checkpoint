@@ -1,5 +1,6 @@
+import type { ReactNode } from "react"
 import { BrowserRouter, Routes, Route } from "react-router-dom"
-import { AuthProvider } from "./AuthContext"
+import { AuthProvider, useAuth } from "./AuthContext"
 import { CommandPaletteProvider } from "./CommandPaletteContext"
 import Navbar from "./Navbar"
 import Home from "./pages/Home"
@@ -17,12 +18,19 @@ import Lists from "./pages/Lists"
 import ListDetail from "./pages/ListDetail"
 import PublicProfile from "./pages/PublicProfile"
 
+// Leaves room for the floating mobile tab bar (shown only when signed in).
+function Main({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  return <main className={user ? "pb-[110px] md:pb-0" : ""}>{children}</main>
+}
+
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
         <CommandPaletteProvider>
           <Navbar />
+          <Main>
           <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/browse" element={<Browse />} />
@@ -73,6 +81,7 @@ function App() {
           />
           <Route path="*" element={<NotFound />} />
           </Routes>
+          </Main>
         </CommandPaletteProvider>
       </AuthProvider>
     </BrowserRouter>

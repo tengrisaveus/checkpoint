@@ -113,7 +113,7 @@ export default function Search() {
   )
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)] p-6 md:p-8">
+    <div className="min-h-screen p-6 md:p-8">
       <div className="max-w-[1440px] mx-auto">
         <h1 className="font-display text-3xl md:text-4xl text-[var(--cp-text)] mb-6">Search Games</h1>
 

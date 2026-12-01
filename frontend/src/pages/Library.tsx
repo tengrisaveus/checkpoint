@@ -4,21 +4,9 @@ import api from "../api"
 import { GAME_STATUSES } from "../types"
 import type { LibraryEntry } from "../types"
 import useTitle from "../hooks/useTitle"
-import { fallbackGradient } from "../utils"
-
-const STATUS_COLORS: Record<string, string> = {
-  Playing: "#3b82f6",
-  Completed: "#22c55e",
-  "Want to Play": "#eab308",
-  Dropped: "#ef4444",
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  Playing: "Playing",
-  Completed: "Completed",
-  "Want to Play": "Backlog",
-  Dropped: "Dropped",
-}
+import Cover from "../components/Cover"
+import StatusChip from "../components/StatusChip"
+import { shortDate, STATUS_COLORS, STATUS_LABEL, statusColor } from "../utils"
 
 type SortMode = "recent" | "rating" | "name" | "status"
 type ViewMode = "grid" | "table" | "columns"
@@ -33,15 +21,16 @@ interface LibraryEntryWithGame extends LibraryEntry {
 
 const VIEW_KEY = "library-view"
 
+const VIEWS: { mode: ViewMode; icon: string; label: string }[] = [
+  { mode: "grid", icon: "⊞", label: "Grid" },
+  { mode: "table", icon: "≡", label: "Table" },
+  { mode: "columns", icon: "▦", label: "Columns" },
+]
+
 function readView(): ViewMode {
   const v = localStorage.getItem(VIEW_KEY)
   if (v === "grid" || v === "table" || v === "columns") return v
   return "grid"
-}
-
-function getCoverUrl(url: string | null) {
-  if (!url) return null
-  return url.startsWith("http") ? url : `https:${url}`
 }
 
 function monthKey(iso: string): string {
@@ -54,75 +43,24 @@ function monthLabel(iso: string): string {
   return d.toLocaleDateString("en-US", { month: "long", year: "numeric" })
 }
 
-function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-}
-
-function StatusChip({
-  status,
-  onChange,
-}: {
-  status: string
-  onChange?: (next: string) => void
-}) {
-  const color = STATUS_COLORS[status] || "#9a8eb0"
-  const label = STATUS_LABEL[status] || status
-  const interactive = !!onChange
-  return (
-    <div className="relative inline-flex">
-      <div
-        className="inline-flex items-center gap-1.5 px-2.5 py-[3px] rounded-[3px] border uppercase tracking-[.04em] text-[11px] font-semibold"
-        style={{
-          backgroundColor: `${color}1a`,
-          borderColor: `${color}40`,
-          color,
-        }}
-      >
-        <span
-          className="inline-block w-1.5 h-1.5 rounded-full"
-          style={{ backgroundColor: color }}
-        />
-        {label}
-      </div>
-      {interactive && (
-        <select
-          value={status}
-          onChange={(e) => onChange!(e.target.value)}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute inset-0 opacity-0 cursor-pointer"
-          aria-label="Change status"
-        >
-          {GAME_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABEL[s]}
-            </option>
-          ))}
-        </select>
-      )}
-    </div>
-  )
-}
-
 function SortHeader({
   label,
   field,
   current,
   onClick,
-  align = "left",
 }: {
   label: string
   field: SortMode
   current: SortMode
   onClick: (next: SortMode) => void
-  align?: "left" | "right"
 }) {
   const active = current === field
   return (
     <button
       onClick={() => onClick(field)}
-      className={`uppercase tracking-[.04em] text-[12px] font-semibold transition flex items-center gap-1 ${
-        align === "right" ? "justify-end" : "justify-start"
-      } ${active ? "text-[var(--cp-text)]" : "text-[var(--cp-text-dim)] hover:text-[var(--cp-text)]"}`}
+      className={`uppercase tracking-[.04em] text-[12px] font-semibold transition flex items-center gap-1 justify-start ${
+        active ? "text-[var(--cp-text)]" : "text-[var(--cp-text-dim)] hover:text-[var(--cp-text)]"
+      }`}
     >
       {label}
       {active && <span className="text-[10px]">↓</span>}
@@ -227,15 +165,12 @@ export default function Library() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--cp-bg)] p-6 md:p-10">
-        <div className="max-w-[1400px] mx-auto">
-          <div className="h-6 w-40 bg-[var(--cp-surf)] rounded mb-3 animate-pulse" />
-          <div className="h-10 w-80 bg-[var(--cp-surf)] rounded mb-8 animate-pulse" />
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-3.5">
-            {Array.from({ length: 14 }).map((_, i) => (
-              <div key={i} className="aspect-[3/4] bg-[var(--cp-surf)] rounded animate-pulse" />
-            ))}
-          </div>
+      <div className="min-h-screen max-w-[1280px] mx-auto px-[18px] md:px-8 pt-7">
+        <div className="h-14 w-56 bg-[var(--cp-glass)] rounded-2xl mb-8 animate-pulse" />
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2.5 md:gap-3.5">
+          {Array.from({ length: 14 }).map((_, i) => (
+            <div key={i} className="aspect-[3/4] bg-[var(--cp-glass)] rounded-[12px] animate-pulse" />
+          ))}
         </div>
       </div>
     )
@@ -245,73 +180,53 @@ export default function Library() {
   const effectiveView: ViewMode = view === "table" && isNarrow ? "grid" : view
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)] py-8 md:py-10">
-      <div className="max-w-[1400px] mx-auto px-6 md:px-10">
-        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-8">
-          <div>
-            <div className="text-[13px] text-[var(--cp-text-dim)] font-medium mb-3">
-              Your library · <span className="font-mono">{total}</span>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {([
-              { mode: "grid", icon: "⊞", label: "Grid" },
-              { mode: "table", icon: "≡", label: "Table" },
-              { mode: "columns", icon: "▦", label: "Columns" },
-            ] as { mode: ViewMode; icon: string; label: string }[]).map((v) => {
-              const active = view === v.mode
-              return (
-                <button
-                  key={v.mode}
-                  onClick={() => setView(v.mode)}
-                  title={v.label}
-                  className={`uppercase tracking-[.04em] text-[12px] font-semibold px-3 py-2 rounded-sm border transition flex items-center gap-1.5 ${
-                    active
-                      ? "border-[var(--cp-accent)]/50 bg-[var(--cp-surf)] text-[var(--cp-text)]"
-                      : "border-[var(--cp-border)] text-[var(--cp-text-dim)] hover:border-[var(--cp-accent)]/40 hover:text-[var(--cp-text)]"
-                  }`}
-                >
-                  <span className="text-[13px] leading-none">{v.icon}</span>
-                  <span>{v.label}</span>
-                </button>
-              )
-            })}
+    <div className="min-h-screen">
+      <div className="max-w-[1280px] mx-auto">
+        {/* Header + view switch */}
+        <div className="flex items-end justify-between gap-6 px-[18px] md:px-8 pt-3.5 md:pt-7">
+          <h1 className="display text-[52px] md:text-[76px] leading-[.9] tracking-[-.03em]">
+            Library{" "}
+            <span className="font-mono text-[16px] md:text-[20px] text-[var(--cp-text-dimmer)] tracking-normal align-baseline">
+              {total}
+            </span>
+          </h1>
+          <div className="segmented shrink-0" role="group" aria-label="Library view">
+            {VIEWS.map((v) => (
+              <button
+                key={v.mode}
+                onClick={() => setView(v.mode)}
+                title={v.label}
+                aria-pressed={effectiveView === v.mode}
+                className={`${v.mode === "table" ? "hidden md:flex" : "flex"} items-center justify-center gap-1.5 w-10 h-[38px] md:w-auto md:h-auto md:px-3.5 md:py-2 text-[14px] md:text-[13px]`}
+              >
+                <span aria-hidden>{v.icon}</span>
+                <span className="hidden md:inline">{v.label}</span>
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="flex flex-col md:flex-row md:items-center gap-3 mb-8">
-          <div className="flex items-center gap-2 overflow-x-auto flex-nowrap pb-1 md:pb-0 md:flex-1 min-w-0">
+        {/* Filters */}
+        <div className="flex flex-col md:flex-row md:items-center gap-3 px-[18px] md:px-8 pt-4 md:pt-[22px] pb-4 md:pb-5">
+          <div className="flex items-center gap-1.5 md:gap-2 overflow-x-auto no-scrollbar flex-nowrap md:flex-1 min-w-0 -mx-[18px] px-[18px] md:mx-0 md:px-0">
             <button
               onClick={() => setStatusFilter("")}
-              className={`shrink-0 px-3 py-1.5 rounded-sm text-[12px] font-semibold uppercase tracking-[.04em] transition flex items-center gap-2 ${
-                statusFilter === ""
-                  ? "bg-[var(--cp-accent)] text-white"
-                  : "text-[var(--cp-text-dim)] border border-[var(--cp-border)] hover:border-[var(--cp-accent)]/50 hover:text-[var(--cp-text)]"
-              }`}
+              aria-pressed={statusFilter === ""}
+              className="chip h-9 md:h-auto px-3 md:px-3.5 text-[11px] md:text-[12px]"
             >
               All · {total}
             </button>
-            {GAME_STATUSES.map((s) => {
-              const active = statusFilter === s
-              const count = statusCounts[s] || 0
-              return (
-                <button
-                  key={s}
-                  onClick={() => setStatusFilter(s)}
-                  className={`shrink-0 px-3 py-1.5 rounded-sm text-[12px] font-semibold uppercase tracking-[.04em] transition flex items-center gap-2 ${
-                    active
-                      ? "bg-[var(--cp-accent)] text-white"
-                      : "text-[var(--cp-text-dim)] border border-[var(--cp-border)] hover:border-[var(--cp-accent)]/50 hover:text-[var(--cp-text)]"
-                  }`}
-                >
-                  <span
-                    className="inline-block w-1.5 h-1.5 rounded-full"
-                    style={{ backgroundColor: STATUS_COLORS[s] }}
-                  />
-                  {STATUS_LABEL[s]} · {count}
-                </button>
-              )
-            })}
+            {GAME_STATUSES.map((s) => (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(s)}
+                aria-pressed={statusFilter === s}
+                className="chip h-9 md:h-auto px-3 md:px-3.5 text-[11px] md:text-[12px] gap-1.5 md:gap-2"
+              >
+                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: STATUS_COLORS[s] }} />
+                {STATUS_LABEL[s]} · {statusCounts[s] || 0}
+              </button>
+            ))}
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -319,55 +234,60 @@ export default function Library() {
               placeholder="Filter…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="flex-1 md:w-[160px] md:flex-none bg-transparent text-sm text-[var(--cp-text)] placeholder-[var(--cp-text-dimmer)] border border-[var(--cp-border)] rounded-sm px-3 py-1.5 outline-none focus:border-[var(--cp-accent)]/50 transition"
+              className="glass flex-1 md:flex-none md:w-[150px] rounded-full px-3.5 py-2 text-[13px] text-[var(--cp-text)] placeholder-[var(--cp-text-dimmer)] outline-none focus:border-[rgba(233,78,194,.5)] transition backdrop-blur-none"
             />
             {effectiveView !== "columns" && (
-              <select
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as SortMode)}
-                className="shrink-0 text-[12px] uppercase tracking-[.04em] font-semibold bg-transparent text-[var(--cp-text-dim)] border border-[var(--cp-border)] rounded-sm px-3 py-1.5 outline-none hover:border-[var(--cp-accent)]/40 transition"
-              >
-                <option value="recent">Recent</option>
-                <option value="rating">Rating</option>
-                <option value="name">A–Z</option>
-                <option value="status">Status</option>
-              </select>
+              <div className="relative shrink-0">
+                <select
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as SortMode)}
+                  aria-label="Sort"
+                  className="glass appearance-none rounded-full pl-3.5 pr-8 py-2 text-[12px] uppercase tracking-[.04em] font-semibold text-[var(--cp-text-dim)] outline-none cursor-pointer hover:text-[var(--cp-text)] transition backdrop-blur-none"
+                >
+                  <option value="recent">Recent</option>
+                  <option value="rating">Rating</option>
+                  <option value="name">A–Z</option>
+                  <option value="status">Status</option>
+                </select>
+                <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] text-[var(--cp-text-dim)]">
+                  ▾
+                </span>
+              </div>
             )}
           </div>
         </div>
 
-        {showEmpty ? (
-          <div className="border border-dashed border-[var(--cp-border)] rounded-lg py-16 text-center">
-            <div className="font-display italic text-2xl text-[var(--cp-text-dim)]">
-              {entries.length === 0 ? "Nothing here yet." : "No games match these filters."}
+        <div className="px-3.5 md:px-8 pb-9">
+          {showEmpty ? (
+            <div className="rounded-[20px] border border-dashed border-[rgba(236,230,245,.12)] py-16 text-center">
+              <div className="font-display italic text-2xl text-[var(--cp-text-dim)]">
+                {entries.length === 0 ? "Nothing here yet." : "No games match these filters."}
+              </div>
+              <Link
+                to="/search"
+                className="mt-4 inline-block text-[13px] font-semibold text-[var(--cp-accent)] hover:text-[var(--cp-accent-soft)] transition"
+              >
+                Add your first game →
+              </Link>
             </div>
-            <Link
-              to="/search"
-              className="mt-4 inline-block text-[13px] font-semibold text-[var(--cp-accent)] hover:brightness-110 transition"
-            >
-              Add your first game →
-            </Link>
-          </div>
-        ) : effectiveView === "grid" ? (
-          <GridView
-            grouped={grouped}
-            onNavigate={(gid) => navigate(`/game/${gid}`)}
-          />
-        ) : effectiveView === "table" ? (
-          <TableView
-            items={filtered}
-            sortMode={sortMode}
-            onSort={setSortMode}
-            onNavigate={(gid) => navigate(`/game/${gid}`)}
-            onUpdateStatus={handleUpdateStatus}
-          />
-        ) : (
-          <ColumnsView
-            items={filtered}
-            onNavigate={(gid) => navigate(`/game/${gid}`)}
-            onAdd={() => navigate("/search")}
-          />
-        )}
+          ) : effectiveView === "grid" ? (
+            <GridView grouped={grouped} onNavigate={(gid) => navigate(`/game/${gid}`)} />
+          ) : effectiveView === "table" ? (
+            <TableView
+              items={filtered}
+              sortMode={sortMode}
+              onSort={setSortMode}
+              onNavigate={(gid) => navigate(`/game/${gid}`)}
+              onUpdateStatus={handleUpdateStatus}
+            />
+          ) : (
+            <ColumnsView
+              items={filtered}
+              onNavigate={(gid) => navigate(`/game/${gid}`)}
+              onAdd={() => navigate("/search")}
+            />
+          )}
+        </div>
       </div>
     </div>
   )
@@ -381,82 +301,59 @@ function GridView({
   onNavigate: (gameId: number) => void
 }) {
   return (
-    <div>
+    <div className="flex flex-col gap-3.5 md:gap-[22px]">
       {grouped.map((group) => (
-        <div key={group.key}>
-          {group.label && (
-            <div className="text-[13px] text-[var(--cp-text-dim)] font-medium mb-3.5 mt-6 first:mt-0">
-              {group.label}
-            </div>
-          )}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-3.5">
+        <section
+          key={group.key}
+          className="rounded-[20px] p-3 md:p-[18px] bg-[rgba(30,20,48,.35)] border border-[var(--cp-hairline-2)] flex flex-col gap-3 md:gap-3.5"
+        >
+          {group.label && <h2 className="font-display font-normal text-[20px] md:text-[24px] leading-tight">{group.label}</h2>}
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2.5 md:gap-3.5">
             {group.items.map((entry) => {
-              const cover = getCoverUrl(entry.game_cover_url)
-              const dateIso = entry.updated_at || entry.created_at
-              const meta = new Date(dateIso).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+              const color = statusColor(entry.status)
               return (
-                <div
+                <button
                   key={entry.id}
                   onClick={() => onNavigate(entry.game_id)}
-                  className="group relative cursor-pointer"
+                  className="group flex flex-col gap-[5px] md:gap-1.5 min-w-0 text-left"
                 >
-                  <div
-                    className="relative w-full aspect-[3/4] rounded overflow-hidden transition-transform duration-200 group-hover:scale-[1.03]"
-                    style={{ boxShadow: "0 4px 12px rgba(0,0,0,0.5)" }}
+                  <Cover
+                    url={entry.game_cover_url}
+                    name={entry.game_name}
+                    seed={entry.game_id}
+                    hover
+                    className="w-full rounded-[12px] cover-shadow"
+                    labelClassName="text-[12px]"
                   >
-                    {cover ? (
-                      <img
-                        src={cover}
-                        alt={entry.game_name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div
-                        className="w-full h-full flex items-center justify-center p-2 text-center font-display italic text-[var(--cp-text-dim)] text-xs"
-                        style={{ background: fallbackGradient(entry.game_id) }}
-                      >
-                        {entry.game_name}
-                      </div>
-                    )}
-
-                    <div
-                      className="absolute top-1.5 left-1.5 px-1.5 py-[3px] rounded-[3px] backdrop-blur-md flex items-center gap-1 uppercase tracking-[.04em] text-[10.5px] font-semibold"
-                      style={{
-                        backgroundColor: "rgba(10,6,16,0.7)",
-                        color: STATUS_COLORS[entry.status] || "#9a8eb0",
-                      }}
+                    {/* status: dot on mobile, glass pill on desktop */}
+                    <span
+                      className="md:hidden absolute top-1.5 left-1.5 w-2 h-2 rounded-full shadow-[0_0_0_2px_rgba(10,6,16,.6)]"
+                      style={{ background: color }}
+                    />
+                    <span
+                      className="hidden md:inline-flex cover-badge absolute top-2 left-2 px-2 py-1 bg-[rgba(10,6,16,.6)] uppercase tracking-[.04em] text-[10px] font-semibold"
+                      style={{ color }}
                     >
-                      <span
-                        className="inline-block w-[5px] h-[5px] rounded-full"
-                        style={{ backgroundColor: STATUS_COLORS[entry.status] || "#6b7280" }}
-                      />
+                      <span className="w-[5px] h-[5px] rounded-full" style={{ background: color }} />
                       {STATUS_LABEL[entry.status] || entry.status}
-                    </div>
-
+                    </span>
                     {entry.rating != null && (
-                      <div
-                        className="absolute bottom-1.5 right-1.5 px-1.5 py-[2px] rounded-[3px] backdrop-blur-md font-mono text-[12px] font-semibold"
-                        style={{
-                          backgroundColor: "rgba(10,6,16,0.8)",
-                          color: "#fbbf24",
-                        }}
-                      >
+                      <span className="cover-badge absolute right-1.5 bottom-1.5 md:right-2 md:bottom-2 px-1.5 md:px-2 py-0.5 md:py-[3px] bg-[rgba(10,6,16,.7)] font-mono font-semibold text-[11px] md:text-[12px] text-[var(--cp-star)]">
                         ★ {entry.rating}
-                      </div>
+                      </span>
                     )}
-                  </div>
-
-                  <div className="mt-1.5 text-[13.5px] font-medium leading-tight text-[var(--cp-text)] group-hover:text-[var(--cp-accent)] transition truncate">
+                  </Cover>
+                  <span className="text-[12px] md:text-[13.5px] font-medium truncate group-hover:text-[var(--cp-accent)] transition">
                     {entry.game_name}
-                  </div>
-                  <div className="mt-0.5 font-mono text-[12px] text-[var(--cp-text-dim)]">
-                    {meta}
-                  </div>
-                </div>
+                  </span>
+                  <span className="font-mono text-[11px] md:text-[12px] text-[var(--cp-text-dim)]">
+                    {shortDate(entry.updated_at || entry.created_at)}
+                  </span>
+                </button>
               )
             })}
           </div>
-        </div>
+        </section>
       ))}
     </div>
   )
@@ -475,12 +372,10 @@ function TableView({
   onNavigate: (gameId: number) => void
   onUpdateStatus: (entryId: number, status: string) => void
 }) {
-  const gridCols = "grid-cols-[56px_minmax(0,1fr)_140px_90px_90px]"
+  const gridCols = "grid-cols-[56px_minmax(0,1fr)_160px_110px_90px]"
   return (
-    <div className="border border-[var(--cp-border)] rounded-md overflow-hidden">
-      <div
-        className={`grid ${gridCols} px-4 py-2.5 bg-[var(--cp-surf)] border-b border-[var(--cp-border)] gap-3.5 items-center`}
-      >
+    <div className="rounded-[20px] overflow-hidden bg-[rgba(30,20,48,.35)] border border-[var(--cp-hairline)]">
+      <div className={`grid ${gridCols} gap-3.5 items-center px-[18px] py-3 border-b border-[var(--cp-hairline)]`}>
         <div />
         <SortHeader label="GAME" field="name" current={sortMode} onClick={onSort} />
         <SortHeader label="STATUS" field="status" current={sortMode} onClick={onSort} />
@@ -489,50 +384,31 @@ function TableView({
       </div>
 
       {items.map((entry, idx) => {
-        const cover = getCoverUrl(entry.game_cover_url)
-        const altBg = idx % 2 === 1 ? "bg-[rgba(20,11,31,0.4)]" : ""
-        const dateIso = entry.updated_at || entry.created_at
         const sub = [entry.developer || entry.genre, entry.release_year].filter(Boolean).join(" · ")
         return (
           <div
             key={entry.id}
             onClick={() => onNavigate(entry.game_id)}
-            className={`grid ${gridCols} px-4 py-2.5 border-b border-[var(--cp-border)] last:border-b-0 gap-3.5 items-center cursor-pointer hover:bg-[var(--cp-surf)] transition ${altBg}`}
+            className={`grid ${gridCols} gap-3.5 items-center px-[18px] py-2.5 border-b border-[rgba(236,230,245,.05)] last:border-b-0 cursor-pointer hover:bg-[rgba(30,20,48,.6)] transition ${
+              idx % 2 === 1 ? "bg-[rgba(20,11,31,.4)]" : ""
+            }`}
           >
-            <div className="w-10 aspect-[3/4] rounded overflow-hidden">
-              {cover ? (
-                <img src={cover} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <div
-                  className="w-full h-full"
-                  style={{ background: fallbackGradient(entry.game_id) }}
-                />
-              )}
-            </div>
+            <Cover url={entry.game_cover_url} name={entry.game_name} seed={entry.game_id} label={false} className="w-10 rounded-[6px]" />
             <div className="min-w-0">
-              <div className="text-[13.5px] font-medium text-[var(--cp-text)] truncate">
-                {entry.game_name}
-              </div>
-              {sub && (
-                <div className="mt-0.5 text-[12px] text-[var(--cp-text-dim)] truncate">
-                  {sub}
-                </div>
-              )}
+              <div className="text-[13.5px] font-medium truncate">{entry.game_name}</div>
+              {sub && <div className="mt-0.5 text-[12px] text-[var(--cp-text-dim)] truncate">{sub}</div>}
             </div>
             <div>
-              <StatusChip
-                status={entry.status}
-                onChange={(s) => onUpdateStatus(entry.id, s)}
-              />
+              <StatusChip status={entry.status} onChange={(s) => onUpdateStatus(entry.id, s)} />
             </div>
             <div
               className="font-mono text-[12.5px]"
-              style={{ color: entry.rating != null ? "#fbbf24" : "var(--cp-text-dimmer)" }}
+              style={{ color: entry.rating != null ? "var(--cp-star)" : "var(--cp-text-dimmer)" }}
             >
               {entry.rating != null ? `★ ${entry.rating}/10` : "—"}
             </div>
             <div className="font-mono text-[12px] text-[var(--cp-text-dim)]">
-              {shortDate(dateIso)}
+              {shortDate(entry.updated_at || entry.created_at)}
             </div>
           </div>
         )
@@ -570,60 +446,52 @@ function ColumnsView({
     return out
   }, [items])
 
-  const cols: { key: string; label: string }[] = [
-    { key: "Playing", label: "PLAYING" },
-    { key: "Completed", label: "COMPLETED" },
-    { key: "Want to Play", label: "BACKLOG" },
-    { key: "Dropped", label: "DROPPED" },
-  ]
-
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
-      {cols.map((col) => {
-        const color = STATUS_COLORS[col.key]
-        const all = grouped[col.key] || []
+      {GAME_STATUSES.map((key) => {
+        const color = STATUS_COLORS[key]
+        const all = grouped[key] || []
         const entries = all.slice(0, 50)
         return (
           <div
-            key={col.key}
-            className="bg-[var(--cp-surf)] border border-[var(--cp-border)] rounded-lg overflow-hidden flex flex-col"
+            key={key}
+            className="rounded-[20px] overflow-hidden bg-[rgba(30,20,48,.45)] border border-[var(--cp-hairline)] flex flex-col min-h-[240px] md:min-h-[480px]"
           >
             <div
-              className="px-3.5 py-3 border-b border-[var(--cp-border)] flex justify-between items-center"
-              style={{ background: `linear-gradient(180deg, ${color}10, transparent)` }}
+              className="flex items-center justify-between px-4 py-3.5"
+              style={{ background: `linear-gradient(180deg, ${color}22, transparent)` }}
             >
-              <div className="flex items-center gap-2">
-                <span
-                  className="inline-block w-2 h-2 rounded-full"
-                  style={{ backgroundColor: color }}
-                />
-                <span
-                  className="text-[12px] uppercase tracking-[.04em] font-semibold"
-                  style={{ color }}
-                >
-                  {col.label}
-                </span>
-              </div>
-              <span className="font-mono text-[12px] text-[var(--cp-text-dim)]">
-                {all.length}
+              <span className="flex items-center gap-2 text-[12px] uppercase tracking-[.04em] font-semibold" style={{ color }}>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: color }} />
+                {STATUS_LABEL[key]}
               </span>
+              <span className="font-mono text-[12px] text-[var(--cp-text-dim)]">{all.length}</span>
             </div>
-            <div className="p-2.5 flex flex-col gap-2 min-h-[200px] md:min-h-[400px]">
+            <div className="flex-1 flex flex-col gap-2 p-2.5">
               {entries.length === 0 && (
-                <div className="font-display italic text-[var(--cp-text-dimmer)] text-sm py-4 text-center">
-                  Nothing here.
-                </div>
+                <div className="font-display italic text-[var(--cp-text-dimmer)] text-sm py-4 text-center">Nothing here.</div>
               )}
               {entries.map((entry) => (
-                <ColumnCard
+                <button
                   key={entry.id}
-                  entry={entry}
                   onClick={() => onNavigate(entry.game_id)}
-                />
+                  className="flex gap-2.5 items-center p-2 rounded-[12px] bg-[rgba(10,6,16,.55)] border border-[var(--cp-hairline-2)] text-left hover:border-[rgba(233,78,194,.3)] transition"
+                >
+                  <Cover url={entry.game_cover_url} name={entry.game_name} seed={entry.game_id} label={false} className="w-9 rounded-[6px]" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-medium truncate">{entry.game_name}</div>
+                    <div
+                      className="font-mono text-[12px] truncate"
+                      style={{ color: entry.rating != null ? "var(--cp-star)" : "var(--cp-text-dimmer)" }}
+                    >
+                      {entry.rating != null ? `★ ${entry.rating}/10` : "Not started"}
+                    </div>
+                  </div>
+                </button>
               ))}
               <button
                 onClick={onAdd}
-                className="mt-auto w-full py-2.5 border border-dashed border-[var(--cp-border)] rounded-[5px] text-[var(--cp-text-dim)] hover:border-[var(--cp-accent)]/40 hover:text-[var(--cp-accent)] transition text-[12px] uppercase tracking-[.04em] font-semibold"
+                className="mt-auto w-full py-2.5 rounded-[12px] border border-dashed border-[rgba(236,230,245,.12)] text-[var(--cp-text-dim)] hover:border-[rgba(233,78,194,.4)] hover:text-[var(--cp-accent)] transition text-[12px] uppercase tracking-[.04em] font-semibold"
               >
                 + Add
               </button>
@@ -631,50 +499,6 @@ function ColumnsView({
           </div>
         )
       })}
-    </div>
-  )
-}
-
-function ColumnCard({
-  entry,
-  onClick,
-}: {
-  entry: LibraryEntryWithGame
-  onClick: () => void
-}) {
-  const cover = getCoverUrl(entry.game_cover_url)
-  let meta: { text: string; color: string }
-  if (entry.rating != null) {
-    meta = { text: `★ ${entry.rating}/10`, color: "#fbbf24" }
-  } else {
-    meta = { text: "Not started", color: "var(--cp-text-dimmer)" }
-  }
-  return (
-    <div
-      onClick={onClick}
-      className="flex gap-2.5 p-2 bg-[var(--cp-bg)] rounded-[5px] items-center border border-[var(--cp-border)]/40 cursor-pointer hover:border-[var(--cp-accent)]/40 transition"
-    >
-      <div className="w-9 aspect-[3/4] rounded overflow-hidden shrink-0">
-        {cover ? (
-          <img src={cover} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <div
-            className="w-full h-full"
-            style={{ background: fallbackGradient(entry.game_id) }}
-          />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-medium text-[var(--cp-text)] truncate">
-          {entry.game_name}
-        </div>
-        <div
-          className="mt-0.5 font-mono text-[12px] truncate"
-          style={{ color: meta.color }}
-        >
-          {meta.text}
-        </div>
-      </div>
     </div>
   )
 }

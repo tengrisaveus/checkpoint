@@ -115,7 +115,7 @@ export default function Browse() {
   }, [games])
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)] py-8 md:py-10">
+    <div className="min-h-screen py-8 md:py-10">
       <div className="max-w-[1400px] mx-auto px-6 md:px-10">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
           <h1 className="font-display text-3xl md:text-4xl text-[var(--cp-text)]">

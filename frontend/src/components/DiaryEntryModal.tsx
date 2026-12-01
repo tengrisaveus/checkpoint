@@ -12,16 +12,19 @@ interface IGDBGame {
 interface Props {
   onClose: () => void
   onCreated: (entry: DiaryEntry) => void
+  /** Opens the modal with this game already picked (e.g. "Log session"). */
+  initialGame?: IGDBGame
+  initialStatus?: string
 }
 
 const STATUSES = ["Playing", "Completed", "Want to Play", "Dropped"] as const
 
-export default function DiaryEntryModal({ onClose, onCreated }: Props) {
+export default function DiaryEntryModal({ onClose, onCreated, initialGame, initialStatus }: Props) {
   const [query, setQuery] = useState("")
   const [searchResults, setSearchResults] = useState<IGDBGame[]>([])
   const [searching, setSearching] = useState(false)
-  const [picked, setPicked] = useState<IGDBGame | null>(null)
-  const [status, setStatus] = useState<string>("Completed")
+  const [picked, setPicked] = useState<IGDBGame | null>(initialGame ?? null)
+  const [status, setStatus] = useState<string>(initialStatus ?? "Completed")
   const [playedAt, setPlayedAt] = useState<string>(
     new Date().toISOString().split("T")[0]
   )
@@ -93,7 +96,7 @@ export default function DiaryEntryModal({ onClose, onCreated }: Props) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[var(--cp-bg)] border border-[var(--cp-border)] rounded-md shadow-xl"
+        className="w-full max-w-lg bg-[var(--cp-surf)] border border-[rgba(236,230,245,.10)] rounded-[20px] shadow-[0_30px_60px_rgba(0,0,0,.5)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3 border-b border-[var(--cp-border)] flex items-center justify-between">
@@ -300,14 +303,14 @@ export default function DiaryEntryModal({ onClose, onCreated }: Props) {
         <div className="px-4 py-3 border-t border-[var(--cp-border)] flex justify-end gap-2">
           <button
             onClick={onClose}
-            className="px-4 py-1.5 text-[12px] text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] transition"
+            className="px-4 py-2 text-[13px] text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] transition"
           >
             Cancel
           </button>
           <button
             onClick={handleSave}
             disabled={!picked || saving}
-            className="px-4 py-1.5 rounded-sm bg-[var(--cp-accent)] text-white text-[12px] font-semibold hover:brightness-110 transition disabled:opacity-40"
+            className="btn-primary px-5 py-2 text-[13px] font-semibold"
           >
             {saving ? "Saving…" : "Add entry"}
           </button>

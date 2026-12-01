@@ -19,7 +19,7 @@ export default function StoreLink({ url, category }: StoreLinkProps) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="px-3 py-2 rounded-sm text-[12px] uppercase tracking-[.04em] font-semibold bg-transparent text-[var(--cp-text-dim)] hover:text-[var(--cp-text)] hover:border-[var(--cp-accent)]/40 transition inline-flex items-center gap-2 border border-[var(--cp-border)]"
+      className="glass backdrop-blur-none inline-flex items-center gap-1.5 px-3.5 py-[9px] rounded-full text-[12.5px] text-[var(--cp-text-soft)] hover:text-[var(--cp-text)] hover:border-[rgba(233,78,194,.4)] transition"
     >
       {store.name} ↗
     </a>
